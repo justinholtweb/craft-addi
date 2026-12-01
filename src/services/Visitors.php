@@ -33,6 +33,21 @@ class Visitors extends Component
      */
     public function shouldCount(): bool
     {
+        if (!$this->isCountableRequest()) {
+            return false;
+        }
+
+        $request = Craft::$app->getRequest();
+
+        return $request instanceof WebRequest && $this->withinRateLimit((string)$request->getUserIP());
+    }
+
+    /**
+     * Every check but the rate limit — for endpoints that charge the limit once per hit they
+     * record rather than once per request.
+     */
+    public function isCountableRequest(): bool
+    {
         $request = Craft::$app->getRequest();
 
         if (!$request instanceof WebRequest || $request->getIsCpRequest()) {
@@ -49,11 +64,7 @@ class Visitors extends Component
             return false;
         }
 
-        if ($this->isIgnoredUser($request, $settings)) {
-            return false;
-        }
-
-        return $this->withinRateLimit((string)$request->getUserIP());
+        return !$this->isIgnoredUser($request, $settings);
     }
 
     /**

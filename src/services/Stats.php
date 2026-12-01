@@ -114,20 +114,32 @@ class Stats extends Component
         return $now->format('Y-m-d');
     }
 
+    /** The longest span one report may cover, whatever the edition. */
+    public const MAX_SPAN_DAYS = 366;
+
     /**
      * A date range clamped to what this edition may report on.
+     *
+     * Clamped at both ends for every caller (CP reports, exports, the advertiser page): `to` never
+     * passes today, `from` never reaches further back than the edition allows, and no span is longer
+     * than {@see MAX_SPAN_DAYS} — so neither a far-future `to` nor a decade-wide range can get
+     * round the Lite window or turn one request into a scan of the whole ledger.
      *
      * @return array{0: string, 1: string} Inclusive `Y-m-d` bounds.
      */
     public function range(?string $from, ?string $to, ?int $maxDays = null): array
     {
         $today = $this->today();
-        $to = $this->validDate($to) ?? $today;
-        $from = $this->validDate($from) ?? (new DateTime($to))->sub(new DateInterval('P29D'))->format('Y-m-d');
+        $to = min($this->validDate($to) ?? $today, $today);
+        $from = min($this->validDate($from) ?? (new DateTime($to))->sub(new DateInterval('P29D'))->format('Y-m-d'), $today);
 
         if ($from > $to) {
             [$from, $to] = [$to, $from];
         }
+
+        $span = min($maxDays ?? self::MAX_SPAN_DAYS, self::MAX_SPAN_DAYS);
+        $spanFloor = (new DateTime($to))->sub(new DateInterval('P' . ($span - 1) . 'D'))->format('Y-m-d');
+        $from = max($from, $spanFloor);
 
         if ($maxDays !== null) {
             $floor = (new DateTime($today))->sub(new DateInterval('P' . ($maxDays - 1) . 'D'))->format('Y-m-d');

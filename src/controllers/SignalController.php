@@ -38,11 +38,25 @@ class SignalController extends Controller
         $tokens = $this->request->getParam(Tokens::PARAM, []);
         $tokens = array_slice(array_filter((array)$tokens, 'is_string'), 0, self::MAX_TOKENS);
 
-        if ($tokens !== [] && $settings->trackImpressions && $plugin->visitors->shouldCount()) {
+        $visitors = $plugin->visitors;
+        $ip = (string)$this->request->getUserIP();
+
+        if ($tokens !== [] && $settings->trackImpressions && $visitors->isCountableRequest()) {
             foreach (array_unique($tokens) as $token) {
                 $claim = $plugin->tokens->verifyHit($token, Tokens::KIND_IMPRESSION);
 
                 if ($claim === null) {
+                    continue;
+                }
+
+                // The rate limit is charged per impression, not per request: a batch of 24 is
+                // 24 hits. And one visitor re-reporting the same ad in the same slot inside the
+                // dedupe window counts once — so a replayed token cannot run down a booked cap.
+                if (!$visitors->withinRateLimit($ip)) {
+                    break;
+                }
+
+                if (!$visitors->isFirstInWindow('seen:' . $claim['adId'] . ':' . $claim['placementUid'], $settings->impressionDedupeSeconds)) {
                     continue;
                 }
 

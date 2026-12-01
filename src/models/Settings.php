@@ -82,6 +82,9 @@ class Settings extends Model
     /** A second click on the same ad from the same address and browser within this is not counted. */
     public int $clickDedupeSeconds = 30;
 
+    /** The same ad in the same slot, reported again by the same address and browser within this, counts once. */
+    public int $impressionDedupeSeconds = 10;
+
     /** Hits one address may send per minute before the rest are dropped. */
     public int $rateLimit = 120;
 
@@ -138,7 +141,7 @@ class Settings extends Model
         }
 
         // An emptied number field posts '' — a TypeError on a typed int.
-        foreach (['clickDedupeSeconds', 'rateLimit', 'retentionDays', 'lazyMargin'] as $key) {
+        foreach (['clickDedupeSeconds', 'impressionDedupeSeconds', 'rateLimit', 'retentionDays', 'lazyMargin'] as $key) {
             if (array_key_exists($key, (array)$values) && !is_numeric($values[$key])) {
                 unset($values[$key]);
             }
@@ -154,7 +157,7 @@ class Settings extends Model
             [['impressionTrigger'], 'in', 'range' => [self::TRIGGER_RENDER, self::TRIGGER_VISIBLE]],
             [['ignoreUsers'], 'in', 'range' => [self::USERS_COUNT, self::USERS_IGNORE_ADMINS, self::USERS_IGNORE_ALL]],
             [['consentMode'], 'in', 'range' => self::CONSENT_MODES],
-            [['clickDedupeSeconds'], 'integer', 'min' => 0, 'max' => 86400],
+            [['clickDedupeSeconds', 'impressionDedupeSeconds'], 'integer', 'min' => 0, 'max' => 86400],
             [['rateLimit'], 'integer', 'min' => 0, 'max' => 100000],
             [['retentionDays'], 'integer', 'min' => 0],
             [['lazyMargin'], 'integer', 'min' => 0, 'max' => 5000],

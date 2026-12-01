@@ -393,11 +393,26 @@ class Ad extends Element
 
         $this->url = $url;
 
-        if (preg_match('#^https?://[^\s/$.?\#][^\s]*$#i', $url) || preg_match('#^/(?!/)[^\s]*$#', $url)) {
+        if (self::isSafeUrl($url)) {
             return;
         }
 
         $this->addError('url', Craft::t('addi', 'Use a full http(s) URL, or a path on this site starting with “/”.'));
+    }
+
+    /**
+     * http(s) or a path on this site — and nothing that could close an attribute or a string it
+     * is written into: no whitespace, quotes, angle brackets, backslashes or backticks. Checked on
+     * save *and* again by the renderer, because a row can arrive from somewhere other than this
+     * validator (an import, a restored backup).
+     */
+    public static function isSafeUrl(string $url): bool
+    {
+        if (preg_match('/[\s"\'<>\\\\`]/', $url)) {
+            return false;
+        }
+
+        return preg_match('#^https?://[^/$.?\#][^\s]*$#i', $url) === 1 || preg_match('#^/(?!/)[^\s]*$#', $url) === 1;
     }
 
     public function validateImage(): void
@@ -420,6 +435,9 @@ class Ad extends Element
      * "Trust by diff": an editor without the permission may still retitle, reschedule or regroup a
      * code ad an administrator wrote — what they may not do is *add or change* code. Removing it
      * (by changing the type) is allowed. Console saves are trusted: they are a deploy, not a person.
+     *
+     * A code ad's link counts as part of its code: `{url}` is written into the code, so whoever
+     * changes the link changes what the code does.
      */
     public function validateCode(): void
     {
@@ -450,7 +468,7 @@ class Ad extends Element
         }
 
         $stored = (new Query())
-            ->select(['type', 'code'])
+            ->select(['type', 'code', 'url'])
             ->from(Table::ADS)
             ->where(['id' => $this->id])
             ->one();
@@ -459,7 +477,9 @@ class Ad extends Element
             return true;
         }
 
-        return $stored['type'] !== self::TYPE_CODE || (string)$stored['code'] !== (string)$this->code;
+        return $stored['type'] !== self::TYPE_CODE
+            || (string)$stored['code'] !== (string)$this->code
+            || (string)$stored['url'] !== (string)$this->url;
     }
 
     public function validateNetwork(): void

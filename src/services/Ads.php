@@ -74,19 +74,20 @@ class Ads extends Component
     /**
      * Whether whoever is saving may add or change script.
      *
-     * Console requests are a deploy, not a person, and are trusted. A web request with nobody
-     * signed in is refused — no anonymous path should ever reach an ad save, and if one does it
-     * must not be able to write script.
+     * A signed-in user is held to their permission wherever the save comes from — including a
+     * console script that set an identity. With nobody signed in, a console request is a deploy,
+     * not a person, and is trusted; a web request is refused (no anonymous path should ever reach
+     * an ad save, and if one does it must not be able to write script).
      */
     public function currentUserMayWriteCode(): bool
     {
-        if (Craft::$app->getRequest()->getIsConsoleRequest()) {
-            return true;
-        }
-
         $user = Craft::$app->getUser()->getIdentity();
 
-        return $user !== null && $user->can(Plugin::PERMISSION_CODE_ADS);
+        if ($user !== null) {
+            return $user->can(Plugin::PERMISSION_CODE_ADS);
+        }
+
+        return Craft::$app->getRequest()->getIsConsoleRequest();
     }
 
     /**
@@ -105,7 +106,7 @@ class Ads extends Component
 
         $config = HTMLPurifier_Config::createDefault();
         $config->set('Cache.SerializerPath', Craft::$app->getPath()->getTempPath() . DIRECTORY_SEPARATOR . 'addi-purifier');
-        $config->set('HTML.Allowed', 'p,br,strong,b,em,i,u,s,span[class],div[class],a[href|title|target|rel|class],img[src|alt|width|height|class],ul,ol,li,small,h2,h3,h4,figure,figcaption,blockquote');
+        $config->set('HTML.Allowed', 'p,br,strong,b,em,i,u,s,span[class],div[class],a[href|title|target|rel|class],img[src|alt|width|height|class],ul,ol,li,small,h2,h3,h4,blockquote');
         $config->set('Attr.AllowedFrameTargets', ['_blank']);
         $config->set('Attr.AllowedRel', ['noopener', 'noreferrer', 'nofollow', 'sponsored']);
         $config->set('URI.AllowedSchemes', ['http' => true, 'https' => true, 'mailto' => true]);

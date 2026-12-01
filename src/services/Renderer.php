@@ -239,7 +239,9 @@ class Renderer extends Component
                 Html::encode((string)$click),
                 (string)$ad->html,
             ),
-            Ad::TYPE_CODE => str_replace(Ad::URL_PLACEHOLDER, (string)$click, (string)$ad->code),
+            // Encoded for an attribute, which is where `{url}` belongs; the URL itself is either
+            // the signed redirect or a stored link that passed Ad::isSafeUrl().
+            Ad::TYPE_CODE => str_replace(Ad::URL_PLACEHOLDER, Html::encode((string)$click), (string)$ad->code),
             Ad::TYPE_ADSENSE => $this->adsenseHtml($ad),
             Ad::TYPE_GAM => $this->gamHtml($ad),
             default => '',
@@ -348,7 +350,7 @@ class Renderer extends Component
      */
     public function clickUrl(Ad $ad, int $siteId, string $placementUid = ''): ?string
     {
-        if ($ad->url === null || $ad->url === '') {
+        if ($ad->url === null || $ad->url === '' || !Ad::isSafeUrl($ad->url)) {
             return null;
         }
 

@@ -5,3 +5,7 @@ composer.lock
 # OS / editor cruft
 .DS_Store
 Thumbs.db
+
+# Test scratch
+tests/integration/.teardown-*
+tests/integration/.sweep-*

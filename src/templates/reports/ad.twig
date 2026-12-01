@@ -1,0 +1,52 @@
+{% extends "_layouts/cp" %}
+{% import "addi/_includes/macros" as addi %}
+
+{% set title = ad.uiLabel %}
+{% set selectedSubnavItem = 'reports' %}
+{% set crumbs = [{ label: "Reports"|t('addi'), url: url('addi/reports') }] %}
+
+{% block actionButton %}
+    {% if canExport %}
+        <a class="btn" href="{{ actionUrl('addi/reports/export', { from: from, to: to, adId: ad.id }) }}">{{ "Export CSV"|t('addi') }}</a>
+    {% endif %}
+    {% if currentUser.can('addi:viewAds') %}
+        <a class="btn" href="{{ ad.cpEditUrl }}">{{ "Edit ad"|t('addi') }}</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {{ addi.rangeForm(from, to, fullReports, 30) }}
+    <hr>
+    {{ addi.stats(totals) }}
+    <p class="light">{{ "Lifetime: {i} impressions, {c} clicks. {caps}"|t('addi', { i: ad.totalImpressions|number, c: ad.totalClicks|number, caps: ad.capsSummary != '—' ? ad.capsSummary : '' }) }}</p>
+
+    <h2>{{ "Impressions per day"|t('addi') }}</h2>
+    {{ addi.chart(daily, 'impressions') }}
+    <h2>{{ "Clicks per day"|t('addi') }}</h2>
+    {{ addi.chart(daily, 'clicks') }}
+
+    {% if fullReports and byPlacement|length %}
+        <hr>
+        <h2>{{ "By placement"|t('addi') }}</h2>
+        <table class="data fullwidth">
+            <thead>
+                <tr>
+                    <th scope="col">{{ "Placement"|t('addi') }}</th>
+                    <th scope="col">{{ "Impressions"|t('addi') }}</th>
+                    <th scope="col">{{ "Clicks"|t('addi') }}</th>
+                    <th scope="col">{{ "CTR"|t('addi') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in byPlacement %}
+                    <tr>
+                        <th scope="row">{{ row.label }}</th>
+                        <td>{{ row.impressions|number }}</td>
+                        <td>{{ row.clicks|number }}</td>
+                        <td>{{ row.ctr|number_format(2) }}%</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+{% endblock %}

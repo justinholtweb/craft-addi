@@ -1,0 +1,55 @@
+{#
+ # An SVG bar chart of a daily series. Heights are attributes, not inline styles, so it needs
+ # nothing a CSP would refuse; colours come from the CP stylesheet.
+ #}
+{% macro chart(daily, key) %}
+    {% set top = 1 %}
+    {% for row in daily %}{% set top = max(top, row[key]) %}{% endfor %}
+    {% set n = daily|length %}
+    {% set w = 720 %}
+    {% set h = 140 %}
+    {% set barW = n ? (w / n) : w %}
+    <svg class="addi-chart" viewBox="0 0 {{ w }} {{ h + 16 }}" role="img" aria-label="{{ key }}" xmlns="http://www.w3.org/2000/svg">
+        {% for row in daily %}
+            {% set bh = (row[key] / top * h)|round(1) %}
+            <rect class="addi-bar{{ key == 'clicks' ? ' addi-bar--clicks' }}" x="{{ (loop.index0 * barW + 1)|round(2) }}" y="{{ h - bh }}" width="{{ max(1, barW - 2)|round(2) }}" height="{{ bh }}">
+                <title>{{ row.date }}: {{ row[key]|number }}</title>
+            </rect>
+        {% endfor %}
+        {% if n %}
+            <text x="0" y="{{ h + 13 }}">{{ daily|first.date }}</text>
+            <text x="{{ w }}" y="{{ h + 13 }}" text-anchor="end">{{ daily|last.date }}</text>
+        {% endif %}
+    </svg>
+{% endmacro %}
+
+{% macro rangeForm(from, to, fullReports, liteDays, extra) %}
+    {% import "_includes/forms" as forms %}
+    <form method="get" class="flex flex-nowrap" action="">
+        {% for k, v in extra ?? {} %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+        {{ forms.text({ type: 'date', name: 'from', value: from }) }}
+        <span>–</span>
+        {{ forms.text({ type: 'date', name: 'to', value: to }) }}
+        <button type="submit" class="btn">{{ "Show"|t('addi') }}</button>
+        {% if not fullReports %}
+            <span class="light">{{ "Lite reports cover the last {n} days."|t('addi', { n: liteDays }) }} <span class="addi-pro-badge">PRO</span></span>
+        {% endif %}
+    </form>
+{% endmacro %}
+
+{% macro stats(totals) %}
+    <div class="addi-stats">
+        <div class="pane">
+            <div class="addi-stat-value">{{ totals.impressions|number }}</div>
+            <div class="addi-stat-label">{{ "Impressions"|t('addi') }}</div>
+        </div>
+        <div class="pane">
+            <div class="addi-stat-value">{{ totals.clicks|number }}</div>
+            <div class="addi-stat-label">{{ "Clicks"|t('addi') }}</div>
+        </div>
+        <div class="pane">
+            <div class="addi-stat-value">{{ totals.impressions ? (totals.clicks / totals.impressions * 100)|number_format(2) ~ '%' : '—' }}</div>
+            <div class="addi-stat-label">{{ "CTR"|t('addi') }}</div>
+        </div>
+    </div>
+{% endmacro %}

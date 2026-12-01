@@ -1,0 +1,314 @@
+{#
+ # Plugin settings. No `settings[…]` prefix on names: Craft namespaces settingsHtml() itself, and a
+ # second prefix means nothing saves. No `getElementById` in JS either — ids are namespaced too.
+ #}
+{% import "_includes/forms" as forms %}
+
+<h2>{{ "Delivery"|t('addi') }}</h2>
+
+{{ forms.lightswitchField({
+    label: "Show ads"|t('addi'),
+    instructions: "The master switch for everything Addi writes into front-end pages."|t('addi'),
+    id: 'enabled',
+    name: 'enabled',
+    on: settings.enabled,
+}) }}
+
+{{ forms.lightswitchField({
+    label: "Automatic placements"|t('addi'),
+    instructions: "Splice automatic placements, and the small script that draws ads, into every page. Off, templates print placements themselves and add `{{ craft.addi.runtime() }}` before </body>."|t('addi'),
+    id: 'autoInject',
+    name: 'autoInject',
+    on: settings.autoInject,
+}) }}
+
+{{ forms.selectField({
+    label: "Delivery"|t('addi'),
+    instructions: "Client delivery puts every eligible ad in the page and lets the visitor’s browser choose — rotation and counting stay right behind any page cache. Server delivery asks an uncached endpoint per slot: exact booked caps and signed-in/group/country targeting, at the cost of a request per slot."|t('addi'),
+    id: 'deliveryMode',
+    name: 'deliveryMode',
+    value: settings.deliveryMode,
+    options: {
+        client: "Client (cache-safe)"|t('addi'),
+        server: isPro ? "Server (exact caps and account targeting)"|t('addi') : "Server (Pro)"|t('addi'),
+    },
+    errors: settings.getErrors('deliveryMode'),
+}) }}
+{% if settings.deliveryMode == 'server' and not isPro %}
+    <p class="warning with-icon">{{ "Server delivery needs Addi Pro; Lite uses client delivery."|t('addi') }}</p>
+{% endif %}
+
+{{ forms.textField({
+    label: "Content container"|t('addi'),
+    instructions: "Where before/after-content and after-paragraph placements look for the article, unless a placement names its own: a tag (`main`), `#id`, `.class`, `tag.class` or `[data-attribute]`."|t('addi'),
+    id: 'contentSelector',
+    name: 'contentSelector',
+    value: settings.contentSelector,
+    class: 'code',
+    errors: settings.getErrors('contentSelector'),
+}) }}
+
+{{ forms.textareaField({
+    label: "Never inject on"|t('addi'),
+    instructions: "URIs, one per line, `*` as a wildcard."|t('addi'),
+    id: 'excludeUris',
+    name: 'excludeUris',
+    value: settings.excludeUris|join("\n"),
+    rows: 3,
+    class: 'code',
+}) }}
+
+{{ forms.textField({
+    label: "Ad label"|t('addi'),
+    instructions: "Shown above every ad, unless a placement says otherwise. Blank for none."|t('addi'),
+    id: 'adLabel',
+    name: 'adLabel',
+    value: settings.adLabel,
+}) }}
+
+<hr>
+<h2>{{ "Tracking"|t('addi') }}</h2>
+<p class="light">{{ "Counts are kept per ad, per placement, per day — never a row per visitor. Addi sets no cookies."|t('addi') }}</p>
+
+{{ forms.lightswitchField({
+    label: "Count impressions"|t('addi'),
+    id: 'trackImpressions',
+    name: 'trackImpressions',
+    on: settings.trackImpressions,
+}) }}
+
+{{ forms.lightswitchField({
+    label: "Count clicks"|t('addi'),
+    instructions: "Clicks go through a signed redirect that only ever sends people to the ad’s own link."|t('addi'),
+    id: 'trackClicks',
+    name: 'trackClicks',
+    on: settings.trackClicks,
+}) }}
+
+{{ forms.selectField({
+    label: "An impression counts"|t('addi'),
+    id: 'impressionTrigger',
+    name: 'impressionTrigger',
+    value: settings.impressionTrigger,
+    options: {
+        visible: "When half the ad has been in view for a second (IAB viewable)"|t('addi'),
+        render: "As soon as the ad is drawn"|t('addi'),
+    },
+}) }}
+
+{{ forms.lightswitchField({
+    label: "Ignore robots"|t('addi'),
+    id: 'ignoreBots',
+    name: 'ignoreBots',
+    on: settings.ignoreBots,
+}) }}
+
+{{ forms.textareaField({
+    label: "Robot user agents"|t('addi'),
+    instructions: "A user agent containing any of these is not counted. One per line."|t('addi'),
+    id: 'botUserAgents',
+    name: 'botUserAgents',
+    value: settings.botUserAgents|join("\n"),
+    rows: 4,
+    class: 'code',
+}) }}
+
+{{ forms.selectField({
+    label: "Signed-in users"|t('addi'),
+    instructions: "Checked only when the request carries a session cookie, so anonymous visitors never have a session opened."|t('addi'),
+    id: 'ignoreUsers',
+    name: 'ignoreUsers',
+    value: settings.ignoreUsers,
+    options: {
+        count: "Count everyone"|t('addi'),
+        ignoreAdmins: "Don’t count admins"|t('addi'),
+        ignoreAll: "Don’t count anyone signed in"|t('addi'),
+    },
+}) }}
+
+<div class="flex flex-nowrap">
+    {{ forms.textField({
+        label: "Repeat clicks ignored for"|t('addi'),
+        instructions: "seconds, from the same address and browser"|t('addi'),
+        id: 'clickDedupeSeconds',
+        name: 'clickDedupeSeconds',
+        value: settings.clickDedupeSeconds,
+        type: 'number',
+        size: 6,
+        errors: settings.getErrors('clickDedupeSeconds'),
+    }) }}
+    {{ forms.textField({
+        label: "Hits per address per minute"|t('addi'),
+        instructions: "0 for no limit"|t('addi'),
+        id: 'rateLimit',
+        name: 'rateLimit',
+        value: settings.rateLimit,
+        type: 'number',
+        size: 6,
+        errors: settings.getErrors('rateLimit'),
+    }) }}
+    {{ forms.textField({
+        label: "Keep daily figures for"|t('addi'),
+        instructions: "days (0 forever). Lifetime totals are always kept."|t('addi'),
+        id: 'retentionDays',
+        name: 'retentionDays',
+        value: settings.retentionDays,
+        type: 'number',
+        size: 6,
+        errors: settings.getErrors('retentionDays'),
+    }) }}
+</div>
+
+<hr>
+<h2>{{ "Consent"|t('addi') }}</h2>
+<p class="light">{{ "Ads marked as needing consent wait for it in the visitor’s browser; until then the slot shows the next ad that needs none. The answer is never written into a page."|t('addi') }}</p>
+
+{{ forms.selectField({
+    label: "Consent comes from"|t('addi'),
+    id: 'consentMode',
+    name: 'consentMode',
+    value: settings.consentMode,
+    options: {
+        auto: tossActive ? "Automatic (Toss is installed and will be used)"|t('addi') : "Automatic (Toss when installed, otherwise not needed)"|t('addi'),
+        toss: "Toss"|t('addi'),
+        tcf: "An IAB TCF v2 consent platform (__tcfapi)"|t('addi'),
+        cookie: "A cookie set by your banner"|t('addi'),
+        manual: "My own script (Addi.grant('marketing'))"|t('addi'),
+        off: "Nobody — consent is not needed here"|t('addi'),
+    },
+    toggle: true,
+    targetPrefix: 'addi-consent-',
+}) }}
+
+<div id="addi-consent-cookie"{% if settings.consentMode != 'cookie' %} class="hidden"{% endif %}>
+    <div class="flex flex-nowrap">
+        {{ forms.textField({
+            label: "Cookie name"|t('addi'),
+            id: 'consentCookieName',
+            name: 'consentCookieName',
+            value: settings.consentCookieName,
+            class: 'code',
+            errors: settings.getErrors('consentCookieName'),
+        }) }}
+        {{ forms.textField({
+            label: "Granted when its value contains"|t('addi'),
+            instructions: "Blank: the cookie existing is enough."|t('addi'),
+            id: 'consentCookieValue',
+            name: 'consentCookieValue',
+            value: settings.consentCookieValue,
+            class: 'code',
+        }) }}
+    </div>
+</div>
+
+<hr>
+<h2>{{ "Networks"|t('addi') }}</h2>
+
+{{ forms.autosuggestField({
+    label: "AdSense publisher ID"|t('addi'),
+    instructions: "Like `ca-pub-1234567890123456`, or an environment variable. Used by AdSense ads (Pro) and the ads.txt line."|t('addi'),
+    id: 'adsensePublisherId',
+    name: 'adsensePublisherId',
+    value: settings.adsensePublisherId,
+    suggestEnvVars: true,
+    class: 'code',
+    errors: settings.getErrors('adsensePublisherId'),
+}) }}
+
+{{ forms.autosuggestField({
+    label: "Google Ad Manager network code"|t('addi'),
+    id: 'gamNetworkCode',
+    name: 'gamNetworkCode',
+    value: settings.gamNetworkCode,
+    suggestEnvVars: true,
+    class: 'code',
+}) }}
+
+<hr>
+<h2>{{ "ads.txt"|t('addi') }}</h2>
+
+{{ forms.lightswitchField({
+    label: "Serve /ads.txt"|t('addi'),
+    id: 'adsTxtEnabled',
+    name: 'adsTxtEnabled',
+    on: settings.adsTxtEnabled,
+}) }}
+
+{% if adsTxtShadowed %}
+    <p class="warning with-icon">{{ "There is an ads.txt file in the web root. The web server answers with it before Craft is asked, so this setting has no effect until it is removed."|t('addi') }}</p>
+{% endif %}
+
+{{ forms.textareaField({
+    label: "Contents"|t('addi'),
+    instructions: "One seller per line: `domain, publisher ID, DIRECT|RESELLER, certification ID`."|t('addi'),
+    id: 'adsTxt',
+    name: 'adsTxt',
+    value: settings.adsTxt,
+    rows: 8,
+    class: 'code',
+    errors: settings.getErrors('adsTxt'),
+}) }}
+
+{% if adsTxtProblems|length %}
+    <p class="warning with-icon">{{ "These lines don’t look like ads.txt records:"|t('addi') }}</p>
+    <ul>
+        {% for line, text in adsTxtProblems %}
+            <li><code>{{ line }}: {{ text }}</code></li>
+        {% endfor %}
+    </ul>
+{% endif %}
+
+{{ forms.lightswitchField({
+    label: "Add the AdSense line automatically"|t('addi'),
+    instructions: "From the publisher ID above, when the file doesn’t already list it."|t('addi'),
+    id: 'adsTxtAutoAdsense',
+    name: 'adsTxtAutoAdsense',
+    on: settings.adsTxtAutoAdsense,
+}) }}
+
+{% if settings.adsTxtEnabled %}
+    <p><a href="{{ siteUrl('ads.txt') }}" target="_blank" rel="noopener">{{ siteUrl('ads.txt') }}</a></p>
+{% endif %}
+
+<hr>
+<h2>{{ "Pro"|t('addi') }}{% if not isPro %} <span class="addi-pro-badge">PRO</span>{% endif %}</h2>
+
+{{ forms.lightswitchField({
+    label: "Lazy-load slots"|t('addi'),
+    instructions: "Draw a slot only as it nears the screen — its impression, and any network script, wait too."|t('addi'),
+    id: 'lazyLoad',
+    name: 'lazyLoad',
+    on: settings.lazyLoad,
+    disabled: not isPro,
+}) }}
+
+{{ forms.textField({
+    label: "Start loading this far below the screen"|t('addi'),
+    instructions: "pixels"|t('addi'),
+    id: 'lazyMargin',
+    name: 'lazyMargin',
+    value: settings.lazyMargin,
+    type: 'number',
+    size: 6,
+    disabled: not isPro,
+}) }}
+
+{{ forms.lightswitchField({
+    label: "Detect ad blockers"|t('addi'),
+    instructions: "When one is detected, placements with a fallback show it instead."|t('addi'),
+    id: 'adblockDetection',
+    name: 'adblockDetection',
+    on: settings.adblockDetection,
+    disabled: not isPro,
+}) }}
+
+{{ forms.textField({
+    label: "Country header"|t('addi'),
+    instructions: "The request header your CDN puts the visitor’s country in (Cloudflare: `CF-IPCountry`; CloudFront: `CloudFront-Viewer-Country`)."|t('addi'),
+    id: 'countryHeader',
+    name: 'countryHeader',
+    value: settings.countryHeader,
+    class: 'code',
+    disabled: not isPro,
+    errors: settings.getErrors('countryHeader'),
+}) }}

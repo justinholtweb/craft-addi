@@ -1,0 +1,55 @@
+{% extends "_layouts/cp" %}
+
+{% set title = "Groups"|t('addi') %}
+{% set selectedSubnavItem = 'groups' %}
+
+{% block actionButton %}
+    {% if not readOnly %}
+        <a href="{{ url('addi/groups/new') }}" class="btn submit add icon">{{ "New group"|t('addi') }}</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% if readOnly %}
+        <p class="warning with-icon">{{ "Groups are project config, and admin changes are switched off in this environment."|t('addi') }}</p>
+    {% endif %}
+
+    {% if groups|length %}
+        <table class="data fullwidth">
+            <thead>
+                <tr>
+                    <th scope="col">{{ "Name"|t('app') }}</th>
+                    <th scope="col">{{ "Handle"|t('app') }}</th>
+                    <th scope="col">{{ "Rotation"|t('addi') }}</th>
+                    <th scope="col">{{ "Ads"|t('addi') }}</th>
+                    <th scope="col">{{ "Template tag"|t('addi') }}</th>
+                    <th scope="col"><span class="visually-hidden">{{ "Actions"|t('app') }}</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for group in groups %}
+                    <tr>
+                        <th scope="row"><a href="{{ url('addi/groups/' ~ group.uid) }}">{{ group.name }}</a></th>
+                        <td><code>{{ group.handle }}</code></td>
+                        <td>{{ group.modeLabel() }}</td>
+                        <td>{{ counts[group.uid] ?? 0 }}</td>
+                        <td><code class="addi-embed">{{ "{{ craft.addi.group('" ~ group.handle ~ "') }}" }}</code></td>
+                        <td class="thin">
+                            {% if not readOnly %}
+                                <button type="button" class="delete icon" title="{{ 'Delete'|t('app') }}" aria-label="{{ 'Delete'|t('app') }}"
+                                    data-addi-action="addi/groups/delete"
+                                    data-addi-params="{{ { id: group.uid }|json_encode }}"
+                                    data-addi-confirm="{{ 'Delete this group? Its ads are kept; placements using it will show nothing.'|t('addi') }}"
+                                    data-addi-reload></button>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="zilch">
+            <p>{{ "No groups yet. A group is a set of ads that rotate in one slot."|t('addi') }}</p>
+        </div>
+    {% endif %}
+{% endblock %}

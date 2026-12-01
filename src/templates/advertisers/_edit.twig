@@ -1,0 +1,77 @@
+{% extends "_layouts/cp" %}
+{% import "_includes/forms" as forms %}
+
+{% set title = isNew ? "New advertiser"|t('addi') : advertiser.name %}
+{% set selectedSubnavItem = 'advertisers' %}
+{% set fullPageForm = true %}
+{% set crumbs = [{ label: "Advertisers"|t('addi'), url: url('addi/advertisers') }] %}
+
+{% block content %}
+    {{ actionInput('addi/advertisers/save') }}
+    <input type="hidden" name="advertiserId" value="{{ advertiser.id }}">
+
+    {{ forms.textField({
+        first: true,
+        label: "Name"|t('app'),
+        id: 'name',
+        name: 'name',
+        value: advertiser.name,
+        required: true,
+        errors: advertiser.getErrors('name'),
+        autofocus: isNew,
+    }) }}
+    {{ forms.textField({
+        label: "Email"|t('app'),
+        id: 'email',
+        name: 'email',
+        value: advertiser.email,
+        type: 'email',
+        errors: advertiser.getErrors('email'),
+    }) }}
+    {{ forms.textareaField({
+        label: "Notes"|t('addi'),
+        id: 'notes',
+        name: 'notes',
+        value: advertiser.notes,
+        rows: 3,
+    }) }}
+
+    {% if reportUrl %}
+        <hr>
+        {{ forms.textField({
+            label: "Report link"|t('addi'),
+            instructions: "Anyone with this link sees this advertiser’s ads and numbers, and nothing else. Rotate it to stop an old link working."|t('addi'),
+            id: 'reportUrl',
+            value: reportUrl,
+            readonly: true,
+            class: 'code',
+            inputAttributes: { 'data-addi-report-url': true },
+        }) }}
+        <button type="button" class="btn" data-addi-action="addi/advertisers/rotate-key"
+            data-addi-params="{{ { advertiserId: advertiser.id }|json_encode }}"
+            data-addi-confirm="{{ 'Make a new link? The old one stops working.'|t('addi') }}">{{ "Rotate link"|t('addi') }}</button>
+
+        <hr>
+        <h2>{{ "Ads"|t('addi') }}</h2>
+        {% if ads|length %}
+            <ul>
+                {% for ad in ads %}
+                    <li><a href="{{ ad.cpEditUrl }}">{{ ad.uiLabel }}</a> <span class="light">· {{ ad.capsSummary }}</span></li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="light">{{ "No ads yet. Choose this advertiser on an ad’s “Schedule & booking” tab."|t('addi') }}</p>
+        {% endif %}
+    {% endif %}
+{% endblock %}
+
+{% block details %}
+    {% if not isNew %}
+        <div class="meta">
+            <button type="button" class="btn small" data-addi-action="addi/advertisers/delete"
+                data-addi-params="{{ { id: advertiser.id }|json_encode }}"
+                data-addi-confirm="{{ 'Delete this advertiser? Their ads keep running.'|t('addi') }}"
+                data-addi-redirect="{{ url('addi/advertisers') }}">{{ "Delete"|t('app') }}</button>
+        </div>
+    {% endif %}
+{% endblock %}

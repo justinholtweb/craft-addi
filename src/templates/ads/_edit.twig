@@ -1,0 +1,454 @@
+{% extends "_layouts/cp" %}
+{% import "_includes/forms" as forms %}
+
+{% set fullPageForm = canSave %}
+{% set selectedSubnavItem = 'ads' %}
+
+{% set crumbs = [
+    { label: "Ads"|t('addi'), url: url('addi/ads') },
+] %}
+
+{% set tabs = {
+    adCreative: { label: "Ad"|t('addi'), url: '#adCreative' },
+    adTargeting: { label: "Targeting"|t('addi'), url: '#adTargeting' },
+    adSchedule: { label: "Schedule & booking"|t('addi'), url: '#adSchedule' },
+    adGroups: { label: "Groups"|t('addi'), url: '#adGroups' },
+} %}
+
+{% set targeting = ad.targeting %}
+{% set settings = ad.settings %}
+
+{% block actionButton %}
+    {% if canSave %}
+        <div class="btngroup">
+            <button type="submit" class="btn submit">{{ "Save"|t('app') }}</button>
+        </div>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% if canSave %}
+        {{ actionInput('addi/ads/save') }}
+        {{ redirectInput('addi/ads/{id}') }}
+        <input type="hidden" name="adId" value="{{ ad.id }}">
+        <input type="hidden" name="groupsPosted" value="1">
+    {% endif %}
+
+    {% if pausedOnLite %}
+        <div class="readable" role="alert">
+            <p class="warning with-icon">{{ "This ad uses Pro features (a network ad type or visitor targeting), so it is not served on Addi Lite. Nothing has been changed; it serves again on Pro."|t('addi') }}</p>
+        </div>
+    {% elseif not renderable %}
+        <p class="warning with-icon">{{ "This ad has nothing to show yet (no image, no content, or a missing network ID in the settings), so it is skipped in every rotation."|t('addi') }}</p>
+    {% endif %}
+
+    <div id="adCreative">
+        {{ forms.textField({
+            first: true,
+            label: "Name"|t('addi'),
+            instructions: "Only ever seen in the control panel and in reports."|t('addi'),
+            id: 'title',
+            name: 'title',
+            value: ad.title,
+            required: true,
+            errors: ad.getErrors('title'),
+            autofocus: isNew,
+        }) }}
+
+        {{ forms.textField({
+            label: "Handle"|t('addi'),
+            instructions: "Used by `craft.addi.ad('…')`."|t('addi'),
+            id: 'handle',
+            name: 'handle',
+            value: ad.handle,
+            class: 'code',
+            placeholder: "Generated from the name"|t('addi'),
+            errors: ad.getErrors('handle'),
+        }) }}
+
+        {{ forms.selectField({
+            label: "Type"|t('addi'),
+            id: 'type',
+            name: 'type',
+            value: ad.type,
+            options: typeOptions,
+            toggle: true,
+            targetPrefix: 'addi-type-',
+            errors: ad.getErrors('type'),
+        }) }}
+
+        {# ---------------------------------------------------------------- image #}
+        <div id="addi-type-image"{% if ad.type != 'image' %} class="hidden"{% endif %}>
+            {{ forms.elementSelectField({
+                label: "Image"|t('addi'),
+                id: 'assetId',
+                name: 'assetId',
+                elementType: 'craft\\elements\\Asset',
+                elements: ad.asset ? [ad.asset] : [],
+                limit: 1,
+                criteria: { kind: ['image'] },
+                errors: ad.getErrors('assetId'),
+            }) }}
+
+            {{ forms.textField({
+                label: "Alt text"|t('addi'),
+                instructions: "Leave blank to use the asset’s own alt text."|t('addi'),
+                id: 'altText',
+                name: 'altText',
+                value: ad.altText,
+                errors: ad.getErrors('altText'),
+            }) }}
+        </div>
+
+        {# ---------------------------------------------------------------- rich content #}
+        <div id="addi-type-html"{% if ad.type != 'html' %} class="hidden"{% endif %}>
+            {{ forms.textareaField({
+                label: "Content"|t('addi'),
+                instructions: "HTML for the creative. Scripts, event handlers and iframes are removed when you save. Write `{url}` as a link’s href to use the tracked click link."|t('addi'),
+                id: 'html',
+                name: 'html',
+                value: ad.html,
+                rows: 10,
+                class: 'addi-code',
+                errors: ad.getErrors('html'),
+            }) }}
+        </div>
+
+        {# ---------------------------------------------------------------- code #}
+        <div id="addi-type-code"{% if ad.type != 'code' %} class="hidden"{% endif %}>
+            {% if canWriteCode %}
+                {{ forms.textareaField({
+                    label: "Code"|t('addi'),
+                    instructions: "Written into pages exactly as it is — any HTML or JavaScript, such as a network’s ad tag. `{url}` becomes the tracked click link."|t('addi'),
+                    id: 'code',
+                    name: 'code',
+                    value: ad.code,
+                    rows: 12,
+                    class: 'addi-code',
+                    errors: ad.getErrors('code'),
+                }) }}
+            {% else %}
+                {{ forms.field({
+                    label: "Code"|t('addi'),
+                    instructions: "Only people allowed to add scripts to the site may write or change a code ad’s code. You can still edit everything else."|t('addi'),
+                    errors: ad.getErrors('code'),
+                }, ad.code ? ('<pre class="addi-preview addi-code">' ~ ad.code|e ~ '</pre>')|raw : ('<p class="light">' ~ "No code."|t('addi') ~ '</p>')|raw) }}
+            {% endif %}
+        </div>
+
+        {# ---------------------------------------------------------------- AdSense #}
+        <div id="addi-type-adsense"{% if ad.type != 'adsense' %} class="hidden"{% endif %}>
+            {% if not isPro %}
+                <p class="warning with-icon">{{ "AdSense ads need Addi Pro. On Lite, paste the code AdSense gives you into a code ad."|t('addi') }}</p>
+            {% endif %}
+            {% if not publisherId %}
+                <p class="warning with-icon">{{ "Set your AdSense publisher ID in the Addi settings first."|t('addi') }}</p>
+            {% endif %}
+            {{ forms.textField({
+                label: "Ad slot"|t('addi'),
+                instructions: "The `data-ad-slot` number from AdSense."|t('addi'),
+                id: 'settings-slot',
+                name: 'settings[slot]',
+                value: settings.slot ?? '',
+                class: 'code',
+                errors: ad.getErrors('settings.slot'),
+            }) }}
+            {{ forms.selectField({
+                label: "Format"|t('addi'),
+                id: 'settings-format',
+                name: 'settings[format]',
+                value: settings.format ?? 'auto',
+                options: {
+                    auto: "Responsive (auto)"|t('addi'),
+                    fluid: "In-feed / in-article (fluid)"|t('addi'),
+                    rectangle: "Rectangle"|t('addi'),
+                    horizontal: "Horizontal"|t('addi'),
+                    vertical: "Vertical"|t('addi'),
+                    fixed: "Fixed size (uses width and height)"|t('addi'),
+                },
+                errors: ad.getErrors('settings.format'),
+            }) }}
+            {{ forms.lightswitchField({
+                label: "Full-width on mobile"|t('addi'),
+                id: 'settings-fullWidth',
+                name: 'settings[fullWidth]',
+                on: settings.fullWidth ?? true,
+            }) }}
+        </div>
+
+        {# ---------------------------------------------------------------- GAM #}
+        <div id="addi-type-gam"{% if ad.type != 'gam' %} class="hidden"{% endif %}>
+            {% if not isPro %}
+                <p class="warning with-icon">{{ "Google Ad Manager ads need Addi Pro."|t('addi') }}</p>
+            {% endif %}
+            {{ forms.textField({
+                label: "Ad unit path"|t('addi'),
+                instructions: "Relative to your network code ({code}), or a full path starting with “/”."|t('addi', { code: networkCode ?: '—' }),
+                id: 'settings-unitPath',
+                name: 'settings[unitPath]',
+                value: settings.unitPath ?? '',
+                class: 'code',
+                errors: ad.getErrors('settings.unitPath'),
+            }) }}
+            {{ forms.textField({
+                label: "Sizes"|t('addi'),
+                instructions: "Comma-separated, like `300x250, 336x280`, or `fluid`."|t('addi'),
+                id: 'settings-sizes',
+                name: 'settings[sizes]',
+                value: settings.sizes ?? '',
+                class: 'code',
+                errors: ad.getErrors('settings.sizes'),
+            }) }}
+        </div>
+
+        <hr>
+
+        {{ forms.textField({
+            label: "Link"|t('addi'),
+            instructions: "Where a click goes: a full http(s) URL, or a path on this site. Clicks go through a tracked redirect that only ever sends people here."|t('addi'),
+            id: 'url',
+            name: 'url',
+            value: ad.url,
+            type: 'url',
+            placeholder: 'https://',
+            errors: ad.getErrors('url'),
+        }) }}
+
+        <div class="flex flex-nowrap">
+            {{ forms.lightswitchField({
+                label: "Open in a new window"|t('addi'),
+                id: 'newWindow',
+                name: 'newWindow',
+                on: ad.newWindow,
+            }) }}
+            {{ forms.textField({
+                label: "Link rel"|t('addi'),
+                id: 'rel',
+                name: 'rel',
+                value: ad.rel,
+                class: 'code',
+                errors: ad.getErrors('rel'),
+            }) }}
+        </div>
+
+        <div class="flex flex-nowrap">
+            {{ forms.textField({
+                label: "Width"|t('addi'),
+                id: 'width',
+                name: 'width',
+                value: ad.width,
+                type: 'number',
+                size: 6,
+                errors: ad.getErrors('width'),
+            }) }}
+            {{ forms.textField({
+                label: "Height"|t('addi'),
+                id: 'height',
+                name: 'height',
+                value: ad.height,
+                type: 'number',
+                size: 6,
+                errors: ad.getErrors('height'),
+            }) }}
+        </div>
+
+        {{ forms.selectField({
+            label: "Needs consent"|t('addi'),
+            instructions: "Ads that set cookies or call a network need the visitor’s consent before they load. Until then, the slot shows the next ad that needs none."|t('addi'),
+            id: 'consent',
+            name: 'consent',
+            value: ad.consent,
+            options: consentOptions,
+            errors: ad.getErrors('consent'),
+        }) }}
+
+        {{ forms.textareaField({
+            label: "Notes"|t('addi'),
+            id: 'notes',
+            name: 'notes',
+            value: ad.notes,
+            rows: 2,
+        }) }}
+
+        {% if previewHtml %}
+            {{ forms.field({
+                label: "Preview"|t('addi'),
+                instructions: "Code and network ads are shown as code here, not run."|t('addi'),
+            }, ad.type in ['image', 'html']
+                ? ('<div class="addi-preview">' ~ previewHtml ~ '</div>')|raw
+                : ('<pre class="addi-preview addi-code">' ~ previewHtml|e ~ '</pre>')|raw) }}
+        {% endif %}
+    </div>
+
+    <div id="adTargeting" class="hidden">
+        {% include 'addi/_includes/targeting' with {
+            targeting: targeting,
+            errorsOf: ad,
+            sectionOptions: sectionOptions,
+            siteOptions: siteOptions,
+            userGroupOptions: userGroupOptions,
+            allowsTargeting: allowsTargeting,
+        } only %}
+    </div>
+
+    <div id="adSchedule" class="hidden">
+        {{ forms.dateTimeField({
+            label: "Start"|t('addi'),
+            instructions: "Leave blank to start as soon as it is enabled."|t('addi'),
+            id: 'startDate',
+            name: 'startDate',
+            value: ad.startDate,
+            errors: ad.getErrors('startDate'),
+        }) }}
+        {{ forms.dateTimeField({
+            label: "End"|t('addi'),
+            instructions: "Leave blank to run until switched off."|t('addi'),
+            id: 'endDate',
+            name: 'endDate',
+            value: ad.endDate,
+            errors: ad.getErrors('endDate'),
+        }) }}
+
+        <hr>
+        <h2>{{ "Booked campaign"|t('addi') }}{% if not allowsCampaigns %} <span class="addi-pro-badge">PRO</span>{% endif %}</h2>
+
+        {% if allowsCampaigns %}
+            <p class="light">{{ "The ad stops (status “Exhausted”) as soon as either number is reached. Raising a cap puts it back on."|t('addi') }}</p>
+            <div class="flex flex-nowrap">
+                {{ forms.textField({
+                    label: "Impressions booked"|t('addi'),
+                    id: 'maxImpressions',
+                    name: 'maxImpressions',
+                    value: ad.maxImpressions,
+                    type: 'number',
+                    size: 10,
+                    errors: ad.getErrors('maxImpressions'),
+                }) }}
+                {{ forms.textField({
+                    label: "Clicks booked"|t('addi'),
+                    id: 'maxClicks',
+                    name: 'maxClicks',
+                    value: ad.maxClicks,
+                    type: 'number',
+                    size: 10,
+                    errors: ad.getErrors('maxClicks'),
+                }) }}
+            </div>
+            {{ forms.selectField({
+                label: "Advertiser"|t('addi'),
+                id: 'advertiserId',
+                name: 'advertiserId',
+                value: ad.advertiserId,
+                options: advertiserOptions,
+            }) }}
+        {% else %}
+            <p class="light">{{ "Impression and click caps and advertiser reports are part of Addi Pro."|t('addi') }}</p>
+            {% if ad.maxImpressions or ad.maxClicks %}
+                <p>{{ "Caps set before: {caps}. They are still enforced."|t('addi', { caps: ad.capsSummary }) }}</p>
+            {% endif %}
+        {% endif %}
+    </div>
+
+    <div id="adGroups" class="hidden">
+        {% if groups|length %}
+            <table class="data fullwidth">
+                <thead>
+                    <tr>
+                        <th scope="col">{{ "Group"|t('addi') }}</th>
+                        <th scope="col">{{ "In group"|t('addi') }}</th>
+                        <th scope="col">{{ "Weight"|t('addi') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for group in groups %}
+                        {% set inGroup = groupWeights[group.uid] is defined %}
+                        <tr>
+                            <th scope="row">{{ group.name }} <span class="light">· {{ group.modeLabel() }}</span></th>
+                            <td>
+                                {{ forms.checkbox({
+                                    name: 'groups[' ~ group.uid ~ '][on]',
+                                    value: 1,
+                                    checked: inGroup,
+                                    label: "Include"|t('addi'),
+                                }) }}
+                            </td>
+                            <td>
+                                {{ forms.text({
+                                    name: 'groups[' ~ group.uid ~ '][weight]',
+                                    value: inGroup ? groupWeights[group.uid] : ad.weight,
+                                    type: 'number',
+                                    class: 'addi-weight',
+                                }) }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            <p class="light">{{ "In a weighted group, an ad’s chance of showing is its weight divided by the total of the eligible ads’ weights. 0 keeps it in the group without serving it."|t('addi') }}</p>
+        {% else %}
+            <p class="light">{{ "There are no groups yet. An administrator creates them under Ads → Groups."|t('addi') }}</p>
+        {% endif %}
+
+        {{ forms.textField({
+            label: "Default weight"|t('addi'),
+            instructions: "The weight this ad starts with when added to a group."|t('addi'),
+            id: 'weight',
+            name: 'weight',
+            value: ad.weight,
+            type: 'number',
+            size: 6,
+            errors: ad.getErrors('weight'),
+        }) }}
+    </div>
+{% endblock %}
+
+{% block details %}
+    <div class="meta">
+        {{ forms.lightswitchField({
+            label: "Enabled"|t('app'),
+            id: 'enabled',
+            name: 'enabled',
+            on: ad.enabled,
+            disabled: not canSave,
+        }) }}
+    </div>
+
+    {% if ad.id %}
+        <div class="meta read-only">
+            <div class="data">
+                <h5 class="heading">{{ "Status"|t('app') }}</h5>
+                <div class="value">{{ ad.statuses()[ad.status].label ?? ad.status }}</div>
+            </div>
+            <div class="data">
+                <h5 class="heading">{{ "Impressions"|t('addi') }}</h5>
+                <div class="value">{{ ad.totalImpressions|number }}</div>
+            </div>
+            <div class="data">
+                <h5 class="heading">{{ "Clicks"|t('addi') }}</h5>
+                <div class="value">{{ ad.totalClicks|number }}</div>
+            </div>
+            <div class="data">
+                <h5 class="heading">{{ "CTR"|t('addi') }}</h5>
+                <div class="value">{{ ad.ctrLabel }}</div>
+            </div>
+            <div class="data">
+                <h5 class="heading">{{ "Template tag"|t('addi') }}</h5>
+                <div class="value"><code class="addi-embed">{{ "{{ craft.addi.ad('" ~ ad.handle ~ "') }}" }}</code></div>
+            </div>
+        </div>
+
+        <div class="meta read-only">
+            {% if currentUser.can('addi:viewReports') %}
+                <p><a href="{{ url('addi/reports/ads/' ~ ad.id) }}">{{ "View report"|t('addi') }}</a></p>
+            {% endif %}
+            {% if canDelete %}
+                <p>
+                    <button type="button" class="btn small" data-addi-action="addi/ads/delete"
+                        data-addi-params="{{ { adId: ad.id }|json_encode }}"
+                        data-addi-confirm="{{ 'Delete this ad?'|t('addi') }}"
+                        data-addi-redirect="{{ url('addi/ads') }}">{{ "Delete"|t('app') }}</button>
+                </p>
+            {% endif %}
+        </div>
+    {% endif %}
+{% endblock %}

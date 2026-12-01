@@ -1,0 +1,129 @@
+{% extends "_layouts/cp" %}
+{% import "_includes/forms" as forms %}
+
+{% set title = isNew ? "New group"|t('addi') : group.name %}
+{% set selectedSubnavItem = 'groups' %}
+{% set fullPageForm = not readOnly %}
+
+{% set crumbs = [
+    { label: "Groups"|t('addi'), url: url('addi/groups') },
+] %}
+
+{% block content %}
+    {% if not readOnly %}
+        {{ actionInput('addi/groups/save') }}
+        {{ redirectInput('addi/groups') }}
+        <input type="hidden" name="groupUid" value="{{ group.uid }}">
+    {% endif %}
+
+    {{ forms.textField({
+        first: true,
+        label: "Name"|t('app'),
+        id: 'name',
+        name: 'name',
+        value: group.name,
+        required: true,
+        errors: group.getErrors('name'),
+        autofocus: isNew,
+        disabled: readOnly,
+    }) }}
+
+    {{ forms.textField({
+        label: "Handle"|t('app'),
+        id: 'handle',
+        name: 'handle',
+        value: group.handle,
+        class: 'code',
+        required: true,
+        errors: group.getErrors('handle'),
+        disabled: readOnly,
+    }) }}
+
+    {{ forms.selectField({
+        label: "Rotation"|t('addi'),
+        instructions: isPro
+            ? "Weighted random picks by weight; ordered shows the first eligible ad, a fallback chain. Slider and grid show several; split test is weighted random, reported as a test."|t('addi')
+            : "Weighted random picks by weight; ordered shows the first eligible ad, a fallback chain. Slider, grid and split test are Pro."|t('addi'),
+        id: 'mode',
+        name: 'mode',
+        value: group.mode,
+        options: modeOptions,
+        errors: group.getErrors('mode'),
+        disabled: readOnly,
+    }) }}
+
+    {% if isPro %}
+        <div class="flex flex-nowrap">
+            {{ forms.textField({
+                label: "Ads shown (grid and slider)"|t('addi'),
+                id: 'count',
+                name: 'count',
+                value: group.count,
+                type: 'number',
+                size: 4,
+                errors: group.getErrors('count'),
+                disabled: readOnly,
+            }) }}
+            {{ forms.textField({
+                label: "Seconds per slide"|t('addi'),
+                id: 'interval',
+                name: 'interval',
+                value: group.interval,
+                type: 'number',
+                size: 4,
+                errors: group.getErrors('interval'),
+                disabled: readOnly,
+            }) }}
+        </div>
+    {% endif %}
+
+    <hr>
+
+    {{ forms.elementSelectField({
+        label: "Ads"|t('addi'),
+        instructions: "In order — the order “Ordered” rotation uses. Drag to reorder."|t('addi'),
+        id: 'adIds',
+        name: 'adIds',
+        elementType: adElementType,
+        elements: members,
+        sortable: true,
+        disabled: readOnly,
+    }) }}
+
+    {% if members|length %}
+        <table class="data">
+            <thead>
+                <tr>
+                    <th scope="col">{{ "Ad"|t('addi') }}</th>
+                    <th scope="col">{{ "Status"|t('app') }}</th>
+                    <th scope="col">{{ "Weight"|t('addi') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ad in members %}
+                    <tr>
+                        <th scope="row"><a href="{{ ad.cpEditUrl }}">{{ ad.uiLabel }}</a></th>
+                        <td>{{ ad.statuses()[ad.status].label ?? ad.status }}</td>
+                        <td>
+                            {{ forms.text({
+                                name: 'weights[' ~ ad.id ~ ']',
+                                value: ad.groupWeight ?? ad.weight,
+                                type: 'number',
+                                class: 'addi-weight',
+                                disabled: readOnly,
+                            }) }}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
+    {% if not isNew %}
+        <hr>
+        {{ forms.field({ label: "Template tag"|t('addi') }, '<code class="addi-embed">' ~ ("{{ craft.addi.group('" ~ group.handle ~ "') }}")|e ~ '</code>') }}
+        {% if isPro and group.mode == 'split' %}
+            <p><a href="{{ url('addi/reports/groups/' ~ group.uid) }}">{{ "Split-test results"|t('addi') }}</a></p>
+        {% endif %}
+    {% endif %}
+{% endblock %}

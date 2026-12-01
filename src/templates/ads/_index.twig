@@ -1,0 +1,11 @@
+{% extends "_layouts/elementindex" %}
+
+{% set title = "Ads"|t('addi') %}
+{% set elementType = 'justinholtweb\\addi\\elements\\Ad' %}
+{% set selectedSubnavItem = 'ads' %}
+
+{% block actionButton %}
+    {% if currentUser.can('addi:manageAds') %}
+        <a href="{{ url('addi/ads/new') }}" class="btn submit add icon">{{ "New ad"|t('addi') }}</a>
+    {% endif %}
+{% endblock %}

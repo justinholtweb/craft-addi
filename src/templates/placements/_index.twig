@@ -1,0 +1,68 @@
+{% extends "_layouts/cp" %}
+
+{% set title = "Placements"|t('addi') %}
+{% set selectedSubnavItem = 'placements' %}
+
+{% block actionButton %}
+    {% if not readOnly %}
+        <a href="{{ url('addi/placements/new') }}" class="btn submit add icon">{{ "New placement"|t('addi') }}</a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% if readOnly %}
+        <p class="warning with-icon">{{ "Placements are project config, and admin changes are switched off in this environment."|t('addi') }}</p>
+    {% endif %}
+
+    {% if placements|length %}
+        <table class="data fullwidth">
+            <thead>
+                <tr>
+                    <th scope="col">{{ "Name"|t('app') }}</th>
+                    <th scope="col">{{ "Where"|t('addi') }}</th>
+                    <th scope="col">{{ "Shows"|t('addi') }}</th>
+                    <th scope="col">{{ "Pages"|t('addi') }}</th>
+                    <th scope="col">{{ "Enabled"|t('app') }}</th>
+                    <th scope="col"><span class="visually-hidden">{{ "Actions"|t('app') }}</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for placement in placements %}
+                    <tr>
+                        <th scope="row">
+                            <a href="{{ url('addi/placements/' ~ placement.uid) }}">{{ placement.name }}</a>
+                            <div class="light"><code>{{ placement.handle }}</code></div>
+                        </th>
+                        <td>
+                            {{ placement.typeLabel() }}
+                            {% if placement.type == 'afterParagraph' %}<span class="light">· {{ placement.paragraph }}</span>{% endif %}
+                            {% if placement.type == 'sticky' and not isPro %}<span class="addi-pro-badge">{{ "PAUSED"|t('addi') }}</span>{% endif %}
+                        </td>
+                        <td>
+                            {% if items[placement.uid] %}
+                                {{ items[placement.uid] }}
+                            {% else %}
+                                <span class="error">{{ "Missing"|t('addi') }}</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ placement.targeting.summary() }}</td>
+                        <td>{{ placement.enabled ? "Yes"|t('app') : "No"|t('app') }}</td>
+                        <td class="thin">
+                            {% if not readOnly %}
+                                <button type="button" class="delete icon" title="{{ 'Delete'|t('app') }}" aria-label="{{ 'Delete'|t('app') }}"
+                                    data-addi-action="addi/placements/delete"
+                                    data-addi-params="{{ { id: placement.uid }|json_encode }}"
+                                    data-addi-confirm="{{ 'Delete this placement?'|t('addi') }}"
+                                    data-addi-reload></button>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="zilch">
+            <p>{{ "No placements yet. A placement decides where a group of ads goes: before or after the content, after a paragraph, in the head, or wherever a template prints it."|t('addi') }}</p>
+        </div>
+    {% endif %}
+{% endblock %}

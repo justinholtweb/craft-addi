@@ -30,15 +30,15 @@ if (($argv[1] ?? '') === 'down') {
 }
 
 $house = new Ad(['title' => 'Demo house', 'handle' => 'addidemo-house', 'type' => Ad::TYPE_HTML, 'enabled' => true,
-    'html' => '<p><strong>House ad</strong> <a href="{url}">Subscribe</a></p>', 'url' => 'https://example.com/subscribe']);
+    'html' => '<p><strong>House ad</strong> <a href="{url}">Subscribe</a></p>', 'url' => 'https://example.com/subscribe', ]);
 Craft::$app->getElements()->saveElement($house);
 $network = new Ad(['title' => 'Demo network', 'handle' => 'addidemo-network', 'type' => Ad::TYPE_CODE, 'enabled' => true, 'consent' => 'marketing',
-    'code' => '<div class="demo-network">Network ad</div><script>window.addiDemoRan = (window.addiDemoRan || 0) + 1;</script>']);
+    'code' => '<div class="demo-network">Network ad</div><script>window.addiDemoRan = (window.addiDemoRan || 0) + 1;</script>', ]);
 Craft::$app->getElements()->saveElement($network);
 
 $group = new Group(['uid' => craft\helpers\StringHelper::UUID(), 'name' => 'Demo', 'handle' => 'addidemoGroup', 'mode' => Group::MODE_ORDERED]);
 $placement = new Placement(['uid' => craft\helpers\StringHelper::UUID(), 'name' => 'Demo in-article', 'handle' => 'addidemoInArticle',
-    'type' => Placement::TYPE_AFTER_PARAGRAPH, 'paragraph' => 1, 'itemType' => 'group', 'itemUid' => $group->uid, 'selector' => '#demo']);
+    'type' => Placement::TYPE_AFTER_PARAGRAPH, 'paragraph' => 1, 'itemType' => 'group', 'itemUid' => $group->uid, 'selector' => '#demo', ]);
 
 withConfigLock(function() use ($plugin, $group, $placement) {
     $plugin->groups->saveGroup($group, false);

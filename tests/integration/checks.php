@@ -514,7 +514,7 @@ check('a past end is expired, in PHP and in SQL', fn() => $expired->getStatus() 
 check('a disabled ad is disabled', fn() => $disabled->getStatus() === Ad::STATUS_DISABLED && !Ad::find()->id($disabled->id)->status(Ad::STATUS_LIVE)->exists());
 check('an end before the start is refused', function() use ($prefix) {
     $ad = new Ad(['title' => 'Backwards', 'handle' => $prefix . '-backwards', 'type' => Ad::TYPE_HTML, 'html' => '<p>b</p>',
-        'startDate' => new DateTime('+2 days'), 'endDate' => new DateTime('+1 day')]);
+        'startDate' => new DateTime('+2 days'), 'endDate' => new DateTime('+1 day'), ]);
 
     return !Craft::$app->getElements()->saveElement($ad) && $ad->hasErrors('endDate');
 });
@@ -689,7 +689,7 @@ check('include with no URIs is refused', function() {
 });
 check('usesProConditions() spots each Pro rule', function() {
     foreach ([['referrers' => 'x'], ['languages' => 'en'], ['days' => ['1']], ['timeFrom' => '09:00'], ['frequencyCap' => 2],
-        ['queryParams' => 'a'], ['auth' => 'members'], ['userGroupUids' => ['u']], ['countries' => 'US']] as $config) {
+        ['queryParams' => 'a'], ['auth' => 'members'], ['userGroupUids' => ['u']], ['countries' => 'US'], ] as $config) {
         if (!Targeting::fromArray($config)->usesProConditions()) {
             return 'missed ' . json_encode($config);
         }
@@ -1072,21 +1072,21 @@ check('the page pass finds the container itself', function() use ($plugin) {
 });
 check('a short article is skipped when a minimum is set', function() use ($plugin, $placement) {
     $placement->minParagraphs = 5;
-        $plugin->injector->reset();
+    $plugin->injector->reset();
     $out = $plugin->injector->applyPlacements('<p>1</p><p>2</p><p>3</p>', ctx(), true);
     $placement->minParagraphs = 0;
-        $plugin->injector->reset();
+    $plugin->injector->reset();
 
     return !str_contains($out, 'addi-slot');
 });
 check('fallback-to-end puts it at the end of a short article', function() use ($plugin, $placement) {
     $placement->paragraph = 10;
     $placement->fallbackToEnd = true;
-        $plugin->injector->reset();
+    $plugin->injector->reset();
     $out = $plugin->injector->applyPlacements('<p>1</p><p>2</p>', ctx(), true);
     $placement->paragraph = 2;
     $placement->fallbackToEnd = false;
-        $plugin->injector->reset();
+    $plugin->injector->reset();
 
     return preg_match('#<p>2</p><div class="addi-slot#', $out) === 1 ?: $out;
 });

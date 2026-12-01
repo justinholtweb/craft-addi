@@ -178,7 +178,7 @@ class Ads extends Component
      * Replaces a group's members, in order — the group screen's save.
      *
      * @param int[] $adIds In display order.
-     * @param array<int, int> $weights adId => weight; members without one keep theirs, or take the
+     * @param array<int, mixed> $weights adId => weight; members without one keep theirs, or take the
      *                                 ad's default.
      */
     public function setGroupMembers(string $groupUid, array $adIds, array $weights = []): void

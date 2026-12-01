@@ -44,8 +44,6 @@ class Renderer extends Component
 
     /**
      * A placement's slot, or `''` when nothing may serve there.
-     *
-     * @param array{fallbackOnly?: bool} $options
      */
     public function placementSlot(Placement $placement, Context $context): string
     {
@@ -91,8 +89,8 @@ class Renderer extends Component
 
         $group = $matcher->groupFor($itemType, $itemUid);
         $mode = $group?->effectiveMode($isPro) ?? Group::MODE_RANDOM;
-        $placementUid = (string)($placement?->uid ?? '');
-        $label = $placement?->label ?? $settings->adLabel;
+        $placementUid = (string)($placement->uid ?? '');
+        $label = $placement->label ?? $settings->adLabel;
 
         $config = array_filter([
             'p' => $placementUid ?: null,

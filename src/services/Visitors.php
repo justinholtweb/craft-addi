@@ -122,7 +122,7 @@ class Visitors extends Component
         $names = [];
         $identityCookie = Craft::$app->getUser()->identityCookie;
 
-        if (is_array($identityCookie) && isset($identityCookie['name'])) {
+        if (isset($identityCookie['name'])) {
             $names[] = (string)$identityCookie['name'];
         }
 

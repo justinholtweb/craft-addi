@@ -21,6 +21,8 @@ use ReflectionProperty;
  * otherwise take down the save with a fatal. {@see applyConfig()} casts against each property's
  * declared type and, crucially, **leaves the default in place when a value cannot be read** rather
  * than inventing a zero. A blank field means "unset", which is what the default is for.
+ *
+ * @phpstan-consistent-constructor
  */
 abstract class ConfigModel extends Model
 {

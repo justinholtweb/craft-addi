@@ -107,7 +107,7 @@ class Targeting extends ConfigModel
         // Checkbox groups post `''` when nothing is ticked.
         foreach (['sectionUids', 'siteUids', 'devices', 'days', 'userGroupUids'] as $key) {
             if (isset($config[$key]) && !is_array($config[$key])) {
-                $config[$key] = $config[$key] === '' || $config[$key] === null ? [] : [(string)$config[$key]];
+                $config[$key] = $config[$key] === '' ? [] : [(string)$config[$key]];
             }
         }
 

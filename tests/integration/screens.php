@@ -50,13 +50,13 @@ $plugin->placements->reset();
 
 $asset = craft\elements\Asset::find()->kind('image')->one();
 $house = new Ad(['title' => 'Screen house ad', 'handle' => $prefix . '-house', 'type' => Ad::TYPE_HTML,
-    'html' => '<p class="screen-house">House ad <a href="{url}">read more</a></p>', 'url' => 'https://example.com/house', 'enabled' => true]);
+    'html' => '<p class="screen-house">House ad <a href="{url}">read more</a></p>', 'url' => 'https://example.com/house', 'enabled' => true, ]);
 $elements->saveElement($house);
 $image = new Ad(['title' => 'Screen image ad', 'handle' => $prefix . '-image', 'type' => Ad::TYPE_IMAGE, 'assetId' => $asset?->id,
-    'url' => 'https://example.com/image', 'enabled' => true]);
+    'url' => 'https://example.com/image', 'enabled' => true, ]);
 $elements->saveElement($image);
 $code = new Ad(['title' => 'Screen code ad', 'handle' => $prefix . '-code', 'type' => Ad::TYPE_CODE,
-    'code' => '<div class="screen-code">code</div>', 'consent' => 'marketing', 'enabled' => true]);
+    'code' => '<div class="screen-code">code</div>', 'consent' => 'marketing', 'enabled' => true, ]);
 $elements->saveElement($code);
 
 $groupUid = craft\helpers\StringHelper::UUID();

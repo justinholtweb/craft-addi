@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace justinholtweb\addi\controllers;
 
-use Craft;
 use craft\helpers\UrlHelper;
 use craft\web\Controller;
 use justinholtweb\addi\Plugin;

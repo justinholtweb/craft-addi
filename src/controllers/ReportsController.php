@@ -49,7 +49,7 @@ class ReportsController extends Controller
                 $placement = $row['placementUid'] !== '' ? $plugin->placements->getPlacementByUid($row['placementUid']) : null;
                 $row['label'] = $row['placementUid'] === ''
                     ? Craft::t('addi', '(template tag, no placement)')
-                    : ($placement?->name ?? Craft::t('addi', '(deleted placement)'));
+                    : ($placement->name ?? Craft::t('addi', '(deleted placement)'));
                 $byPlacement[] = $row;
             }
         }
@@ -89,7 +89,7 @@ class ReportsController extends Controller
                 $placement = $row['placementUid'] !== '' ? $plugin->placements->getPlacementByUid($row['placementUid']) : null;
                 $row['label'] = $row['placementUid'] === ''
                     ? Craft::t('addi', '(template tag, no placement)')
-                    : ($placement?->name ?? Craft::t('addi', '(deleted placement)'));
+                    : ($placement->name ?? Craft::t('addi', '(deleted placement)'));
                 $byPlacement[] = $row;
             }
         }

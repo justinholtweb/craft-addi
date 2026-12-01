@@ -11,7 +11,6 @@ use craft\elements\actions\Delete;
 use craft\elements\actions\Restore;
 use craft\elements\actions\SetStatus;
 use craft\elements\Asset;
-use craft\elements\db\ElementQueryInterface;
 use craft\enums\Color;
 use craft\helpers\Db;
 use craft\helpers\Html;
@@ -254,7 +253,7 @@ class Ad extends Element
         $clean = [];
 
         foreach ($weights as $uid => $weight) {
-            if (is_string($uid) && preg_match('/^[0-9a-f\-]{36}$/', $uid) && is_numeric($weight)) {
+            if (preg_match('/^[0-9a-f\-]{36}$/', (string)$uid) && is_numeric($weight)) {
                 $clean[$uid] = max(0, min(1000, (int)$weight));
             }
         }

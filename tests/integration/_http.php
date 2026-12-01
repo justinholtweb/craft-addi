@@ -109,7 +109,7 @@ function resetAdminPassword(): void
 /** Retries a project-config write while another session holds the lock. */
 function withConfigLock(callable $write): mixed
 {
-    for ($i = 0; $i < 30; $i++) {
+    for ($i = 0; $i < 120; $i++) {
         try {
             return $write();
         } catch (craft\errors\BusyResourceException|craft\errors\StaleResourceException $e) {
@@ -118,7 +118,7 @@ function withConfigLock(callable $write): mixed
         }
     }
 
-    throw new RuntimeException('Project config stayed locked for 30 seconds.');
+    throw new RuntimeException('Project config stayed locked for two minutes.');
 }
 
 function persistConfig(): void
@@ -147,7 +147,7 @@ function removeConfigInFreshProcess(array $paths): string
 require '/var/www/html/bootstrap.php';
 \$app = require CRAFT_VENDOR_PATH . '/craftcms/cms/bootstrap/console.php';
 \$config = Craft::\$app->getProjectConfig();
-for (\$i = 0; \$i < 30; \$i++) {
+for (\$i = 0; \$i < 120; \$i++) {
     try {
         foreach ($list as \$path) {
             \$config->remove(\$path);
@@ -184,7 +184,7 @@ function sweepStaleConfig(string $prefix): string
 require '/var/www/html/bootstrap.php';
 \$app = require CRAFT_VENDOR_PATH . '/craftcms/cms/bootstrap/console.php';
 \$config = Craft::\$app->getProjectConfig();
-for (\$i = 0; \$i < 30; \$i++) {
+for (\$i = 0; \$i < 120; \$i++) {
     try {
         \$n = 0;
         foreach (['addi.groups', 'addi.placements'] as \$root) {

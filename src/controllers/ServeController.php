@@ -75,7 +75,7 @@ class ServeController extends Controller
         $matcher = $plugin->matcher;
         $isPro = $plugin->isPro();
         $placement = $claim['placementUid'] !== '' ? $plugin->placements->getPlacementByUid($claim['placementUid']) : null;
-        $label = $placement?->label ?? $plugin->getSettings()->adLabel;
+        $label = $placement->label ?? $plugin->getSettings()->adLabel;
         $weights = [];
 
         if ($placement !== null && $placement->itemType === 'group') {

@@ -7,7 +7,6 @@ namespace justinholtweb\addi\services;
 use Craft;
 use craft\base\Component;
 use craft\events\ConfigEvent;
-use craft\helpers\Db;
 use craft\helpers\StringHelper;
 use justinholtweb\addi\models\Placement;
 use justinholtweb\addi\models\Targeting;

@@ -426,8 +426,8 @@ class Stats extends Component
             $rows[] = [
                 substr((string)$row['date'], 0, 10),
                 (string)$row['handle'],
-                (string)($sites->getSiteById((int)$row['siteId'])?->handle ?? $row['siteId']),
-                $row['placementUid'] !== '' ? ($placements->getPlacementByUid((string)$row['placementUid'])?->handle ?? $row['placementUid']) : '',
+                (string)($sites->getSiteById((int)$row['siteId'])->handle ?? $row['siteId']),
+                $row['placementUid'] !== '' ? ($placements->getPlacementByUid((string)$row['placementUid'])->handle ?? $row['placementUid']) : '',
                 (int)$row['impressions'],
                 (int)$row['clicks'],
                 number_format($this->ctr((int)$row['clicks'], (int)$row['impressions']), 2, '.', ''),

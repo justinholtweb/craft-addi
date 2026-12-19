@@ -1,6 +1,6 @@
 # Release Notes for Addi
 
-## 5.0.0 - Unreleased
+## 5.0.0 - 2026-12-19
 
 ### Added
 

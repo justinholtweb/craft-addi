@@ -1,5 +1,11 @@
 # Release Notes for Addi
 
+## 5.0.1 - 2026-12-19
+
+### Changed
+
+- The developer in `composer.json` is now Justinholt.com Incorporated, matching the Plugin Store organization.
+
 ## 5.0.0 - 2026-12-19
 
 ### Added

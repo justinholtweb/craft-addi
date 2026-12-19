@@ -2,13 +2,19 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\services;
+namespace JustinHoltWeb\Addi\Services;
 
-use Craft;
-use craft\base\Component;
-use craft\web\Request as WebRequest;
-use justinholtweb\addi\models\Settings;
-use justinholtweb\addi\Plugin;
+use CraftCms\Cms\User\Elements\User;
+use Illuminate\Auth\SessionGuard;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use JustinHoltWeb\Addi\Models\Settings;
+use JustinHoltWeb\Addi\Plugin;
+use Throwable;
+
+use function CraftCms\Cms\craftAuth;
+use function CraftCms\Cms\currentUserElement;
 
 /**
  * Whether a hit counts — and who the visitor is, without costing the site its page cache.
@@ -16,30 +22,29 @@ use justinholtweb\addi\Plugin;
  * Odometer's ordering rule, for Odometer's reason: **the cheap, side-effect-free checks come
  * first, and the ones that touch state come last.** Two are not free:
  *
- *   - asking Craft who the visitor is opens the session, and a session means `Set-Cookie` on the
- *     response, and `Set-Cookie` means Blitz/Varnish/a CDN never stores that page again;
+ *   - asking Craft who the visitor is reads the session, and a session that's saved means
+ *     `Set-Cookie` on the response, and `Set-Cookie` means a CDN never stores that page again;
  *   - the dedupe and rate-limit checks *write* to the cache.
  *
- * So the signed-in test never opens a session it cannot already see a cookie for, and the writing
+ * So the signed-in test never asks for a user it cannot already see a cookie for, and the writing
  * checks are asked last. Nothing about a visitor is stored: dedupe keys are keyed hashes kept for
  * the window and no longer, and never reach the database. Addi sets no cookies.
  */
-class Visitors extends Component
+class Visitors
 {
-    public const CACHE_PREFIX = 'addi:';
+    public const string CACHE_PREFIX = 'addi:';
+
+    private function request(): Request
+    {
+        return request();
+    }
 
     /**
      * Whether a hit from this request should be counted at all (before dedupe).
      */
     public function shouldCount(): bool
     {
-        if (!$this->isCountableRequest()) {
-            return false;
-        }
-
-        $request = Craft::$app->getRequest();
-
-        return $request instanceof WebRequest && $this->withinRateLimit((string)$request->getUserIP());
+        return $this->isCountableRequest() && $this->withinRateLimit((string) $this->request()->ip());
     }
 
     /**
@@ -48,23 +53,26 @@ class Visitors extends Component
      */
     public function isCountableRequest(): bool
     {
-        $request = Craft::$app->getRequest();
+        $request = $this->request();
 
-        if (!$request instanceof WebRequest || $request->getIsCpRequest()) {
-            return false;
-        }
-
-        if ($request->getIsPreview() || $request->getIsLivePreview()) {
+        if ($request->isCpRequest() || $this->isPreview($request)) {
             return false;
         }
 
         $settings = Plugin::getInstance()->getSettings();
 
-        if ($settings->ignoreBots && $this->isBot($request->getUserAgent())) {
+        if ($settings->ignoreBots && $this->isBot($request->userAgent())) {
             return false;
         }
 
-        return !$this->isIgnoredUser($request, $settings);
+        return ! $this->isIgnoredUser($settings);
+    }
+
+    public function isPreview(Request $request): bool
+    {
+        $param = $request->previewParam();
+
+        return ($param !== null && $param !== '') || $request->getToken() !== null;
     }
 
     /**
@@ -81,7 +89,7 @@ class Visitors extends Component
         $userAgent = mb_strtolower($userAgent);
 
         foreach (Plugin::getInstance()->getSettings()->botUserAgents as $fragment) {
-            $fragment = mb_strtolower(trim((string)$fragment));
+            $fragment = mb_strtolower(trim((string) $fragment));
 
             if ($fragment !== '' && str_contains($userAgent, $fragment)) {
                 return true;
@@ -91,46 +99,44 @@ class Visitors extends Component
         return false;
     }
 
-    public function isIgnoredUser(WebRequest $request, Settings $settings): bool
+    public function isIgnoredUser(Settings $settings): bool
     {
-        if ($settings->ignoreUsers === Settings::USERS_COUNT || !$this->hasSessionCookie($request)) {
+        $mode = $settings->getIgnoreUsers();
+
+        if ($mode === Settings::USERS_COUNT || ! $this->hasSessionCookie()) {
             return false;
         }
 
-        $user = Craft::$app->getUser();
+        $user = $this->identityIfSignedIn();
 
-        if ($settings->ignoreUsers === Settings::USERS_IGNORE_ALL) {
-            return !$user->getIsGuest();
+        if ($mode === Settings::USERS_IGNORE_ALL) {
+            return $user !== null;
         }
 
-        return $user->getIdentity()?->admin === true;
+        return $user?->admin === true;
     }
 
     /**
-     * Whether the request carries anything that could belong to a signed-in user — answered from
-     * the request's cookies, which opens nothing.
+     * Whether the request carries anything that could belong to a signed-in user — the session
+     * cookie or the "remember me" cookie — answered from the request's cookies, which reads
+     * nothing and starts nothing.
      */
-    public function hasSessionCookie(?WebRequest $request = null): bool
+    public function hasSessionCookie(?Request $request = null): bool
     {
-        $request ??= Craft::$app->getRequest();
+        $request ??= $this->request();
+        $names = [(string) config('session.cookie')];
 
-        if (!$request instanceof WebRequest) {
-            return false;
+        try {
+            $guard = craftAuth();
+
+            if ($guard instanceof SessionGuard) {
+                $names[] = $guard->getRecallerName();
+            }
+        } catch (Throwable) {
         }
-
-        $cookies = $request->getCookies();
-        $names = [];
-        $identityCookie = Craft::$app->getUser()->identityCookie;
-
-        if (isset($identityCookie['name'])) {
-            $names[] = (string)$identityCookie['name'];
-        }
-
-        // `getName()` reads the configured name; it does not open the session.
-        $names[] = Craft::$app->getSession()->getName();
 
         foreach (array_filter($names) as $name) {
-            if ($cookies->has($name) || isset($_COOKIE[$name])) {
+            if ($request->cookies->has($name)) {
                 return true;
             }
         }
@@ -139,17 +145,20 @@ class Visitors extends Component
     }
 
     /**
-     * The signed-in user, if there could be one — and `null` without opening a session otherwise.
+     * The signed-in user, if there could be one — and `null` without touching the session
+     * otherwise.
      */
-    public function identityIfSignedIn(): ?\craft\elements\User
+    public function identityIfSignedIn(): ?User
     {
-        if (!$this->hasSessionCookie()) {
+        if (! $this->hasSessionCookie()) {
             return null;
         }
 
-        $identity = Craft::$app->getUser()->getIdentity();
-
-        return $identity instanceof \craft\elements\User ? $identity : null;
+        try {
+            return currentUserElement();
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -163,17 +172,16 @@ class Visitors extends Component
             return true;
         }
 
-        $request = Craft::$app->getRequest();
-        $ip ??= $request instanceof WebRequest ? (string)$request->getUserIP() : '';
-        $userAgent ??= $request instanceof WebRequest ? (string)$request->getUserAgent() : '';
+        $ip ??= (string) $this->request()->ip();
+        $userAgent ??= (string) $this->request()->userAgent();
 
-        return Craft::$app->getCache()->add($this->fingerprint('seen', $what, $ip, $userAgent), 1, $seconds);
+        return Cache::add($this->fingerprint('seen', $what, $ip, $userAgent), 1, $seconds);
     }
 
     /**
      * One address, `rateLimit` hits a minute. The minute is in the key, so each window starts at
-     * zero; the read-modify-write is held under a mutex so parallel requests cannot all read the
-     * same count. A busy lock drops the hit rather than waiting — this is a beacon.
+     * zero; the read-modify-write is held under a lock so parallel requests cannot all read the
+     * same count. A busy lock drops the hit rather than waiting long — this is a beacon.
      */
     public function withinRateLimit(string $ip): bool
     {
@@ -183,37 +191,33 @@ class Visitors extends Component
             return true;
         }
 
-        $key = $this->fingerprint('rate', (string)intdiv(time(), 60), $ip, '');
-        $mutex = Craft::$app->getMutex();
-
-        if (!$mutex->acquire($key, 1)) {
-            return false;
-        }
+        $key = $this->fingerprint('rate', (string) intdiv(time(), 60), $ip, '');
 
         try {
-            $cache = Craft::$app->getCache();
-            $count = (int)$cache->get($key);
+            return (bool) Cache::lock($key.':lock', 5)->block(1, function () use ($key, $limit): bool {
+                $count = (int) Cache::get($key, 0);
 
-            if ($count >= $limit) {
-                return false;
-            }
+                if ($count >= $limit) {
+                    return false;
+                }
 
-            $cache->set($key, $count + 1, 120);
+                Cache::put($key, $count + 1, 120);
 
-            return true;
-        } finally {
-            $mutex->release($key);
+                return true;
+            });
+        } catch (LockTimeoutException) {
+            return false;
         }
     }
 
     /**
-     * Keyed with the security key so the value means nothing outside this install, and dated so
-     * yesterday's keys cannot match today even if a cache backend outlives its own TTL.
+     * Keyed with the application key so the value means nothing outside this install, and dated
+     * so yesterday's keys cannot match today even if a cache backend outlives its own TTL.
      */
     public function fingerprint(string $purpose, string $what, string $ip, string $userAgent): string
     {
-        return self::CACHE_PREFIX . $purpose . ':' . hash('sha256', implode('|', [
-            Craft::$app->getConfig()->getGeneral()->securityKey,
+        return self::CACHE_PREFIX.$purpose.':'.hash('sha256', implode('|', [
+            (string) config('app.key'),
             date('Y-m-d'),
             $what,
             $ip,

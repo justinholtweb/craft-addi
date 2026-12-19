@@ -2,58 +2,74 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\services;
+namespace JustinHoltWeb\Addi\Services;
 
-use Craft;
-use craft\base\Component;
-use craft\db\Query;
-use craft\helpers\Db;
-use craft\helpers\StringHelper;
-use craft\helpers\UrlHelper;
-use justinholtweb\addi\elements\Ad;
-use justinholtweb\addi\models\Advertiser;
-use justinholtweb\addi\records\Table;
+use CraftCms\Cms\Support\Query;
+use CraftCms\Cms\Support\Str;
+use DateTime;
+use Illuminate\Support\Facades\DB;
+use JustinHoltWeb\Addi\Database\Tables;
+use JustinHoltWeb\Addi\Elements\Ad;
+use JustinHoltWeb\Addi\Models\Advertiser;
+
+use function CraftCms\Cms\action_url;
 
 /**
  * Advertisers (Pro): who bought an ad, and the link to their report.
  */
-class Advertisers extends Component
+class Advertisers
 {
+    public function __construct(private readonly Tokens $tokens) {}
+
     /** @return Advertiser[] */
     public function getAllAdvertisers(): array
     {
-        return array_map(fn(array $row) => new Advertiser($row), (new Query())
-            ->from(Table::ADVERTISERS)
-            ->orderBy(['name' => SORT_ASC])
-            ->all());
+        return DB::table(Tables::ADVERTISERS)
+            ->orderBy('name')
+            ->get()
+            ->map(fn ($row) => Advertiser::fromRow($row))
+            ->all();
+    }
+
+    public function getAdvertiserByEmail(string $email): ?Advertiser
+    {
+        $row = DB::table(Tables::ADVERTISERS)->where('email', $email)->orderBy('id')->first();
+
+        return $row ? Advertiser::fromRow($row) : null;
     }
 
     public function getAdvertiserById(int $id): ?Advertiser
     {
-        $row = (new Query())->from(Table::ADVERTISERS)->where(['id' => $id])->one();
+        $row = DB::table(Tables::ADVERTISERS)->where('id', $id)->first();
 
-        return $row ? new Advertiser($row) : null;
+        return $row ? Advertiser::fromRow($row) : null;
     }
 
     public function saveAdvertiser(Advertiser $advertiser, bool $runValidation = true): bool
     {
-        if ($runValidation && !$advertiser->validate()) {
+        if ($runValidation && ! $advertiser->validate()) {
             return false;
         }
 
+        $now = Query::prepareDateForDb(new DateTime);
         $columns = [
             'name' => $advertiser->name,
             'email' => $advertiser->email ?: null,
             'notes' => $advertiser->notes ?: null,
+            'reportFrequency' => $advertiser->reportFrequency,
+            'dateUpdated' => $now,
         ];
 
         if ($advertiser->id) {
-            Db::update(Table::ADVERTISERS, $columns, ['id' => $advertiser->id]);
+            DB::table(Tables::ADVERTISERS)->where('id', $advertiser->id)->update($columns);
         } else {
             $advertiser->reportKey = $this->newKey();
-            $columns['reportKey'] = $advertiser->reportKey;
-            Db::insert(Table::ADVERTISERS, $columns);
-            $advertiser->id = (int)Craft::$app->getDb()->getLastInsertID(Table::ADVERTISERS);
+            $advertiser->uid = (string) Str::uuid();
+            $advertiser->id = (int) DB::table(Tables::ADVERTISERS)->insertGetId($columns + [
+                'reportKey' => $advertiser->reportKey,
+                'dateCreated' => $now,
+                'uid' => $advertiser->uid,
+            ]);
         }
 
         return true;
@@ -62,33 +78,34 @@ class Advertisers extends Component
     public function deleteAdvertiserById(int $id): bool
     {
         // Ads keep running; their advertiserId is set null by the foreign key.
-        return Db::delete(Table::ADVERTISERS, ['id' => $id]) > 0;
+        return DB::table(Tables::ADVERTISERS)->where('id', $id)->delete() > 0;
     }
 
     /** Revokes every report link handed out so far. */
     public function rotateKey(Advertiser $advertiser): void
     {
         $advertiser->reportKey = $this->newKey();
-        Db::update(Table::ADVERTISERS, ['reportKey' => $advertiser->reportKey], ['id' => $advertiser->id]);
+        DB::table(Tables::ADVERTISERS)->where('id', $advertiser->id)->update(['reportKey' => $advertiser->reportKey]);
     }
 
     /**
      * A link the advertiser can open without an account.
      *
      * Signed over the id *and* the current key, so rotating the key kills it. Uses the `report`
-     * token kind, which no other endpoint accepts.
+     * token kind, which no other endpoint accepts. The same `actions/addi/report/view` path as
+     * Addi 5, so links already handed out keep working.
      */
     public function reportUrl(Advertiser $advertiser): string
     {
-        return UrlHelper::actionUrl('addi/report/view', [
-            Tokens::PARAM => \justinholtweb\addi\Plugin::getInstance()->tokens->report((int)$advertiser->id, $advertiser->reportKey),
+        return action_url('addi/report/view', [
+            Tokens::PARAM => $this->tokens->report((int) $advertiser->id, $advertiser->reportKey),
         ]);
     }
 
     /** The advertiser a report token names, if the token is valid and the key still current. */
     public function advertiserForReportToken(string $token): ?Advertiser
     {
-        $claim = \justinholtweb\addi\Plugin::getInstance()->tokens->verifyReport($token);
+        $claim = $this->tokens->verifyReport($token);
 
         if ($claim === null) {
             return null;
@@ -96,7 +113,7 @@ class Advertisers extends Component
 
         $advertiser = $this->getAdvertiserById($claim['advertiserId']);
 
-        if ($advertiser === null || !hash_equals($advertiser->reportKey, $claim['reportKey'])) {
+        if ($advertiser === null || $advertiser->reportKey === '' || ! hash_equals($advertiser->reportKey, $claim['reportKey'])) {
             return null;
         }
 
@@ -111,6 +128,6 @@ class Advertisers extends Component
 
     private function newKey(): string
     {
-        return strtolower(StringHelper::randomString(32));
+        return strtolower(Str::random(32));
     }
 }

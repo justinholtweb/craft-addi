@@ -2,50 +2,69 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\services;
+namespace JustinHoltWeb\Addi\Services;
 
-use Craft;
-use craft\base\Component;
+use CraftCms\Cms\Support\Env;
+use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * Signed tokens: the only thing an anonymous request can tell Addi.
  *
- * Every public endpoint takes one of these and nothing else that matters. A token is
- * `Security::hashData()` over `kind|part|part…` — a MAC keyed by the install's security key — so
- * it names exactly the ad, site and placement it was minted for, and changing any byte of it
- * fails verification.
+ * Every public endpoint takes one of these and nothing else that matters. A token is an HMAC-SHA256
+ * over `kind|part|part…`, keyed by the install's application key, with the payload after it — so
+ * it names exactly the ad, site and placement it was minted for, and changing any byte of it fails
+ * verification. The byte format is Craft 5's `Security::hashData()` (hex MAC, then the data), the
+ * shape Addi 5 used, so a token in a page cached before the upgrade still verifies as long as the
+ * Craft 5 security key is still in the environment as `CRAFT_SECURITY_KEY`.
  *
  * The kind is part of the signed payload. An impression token cannot be replayed as a click, and
  * a click token cannot be used to ask the delivery endpoint for anything.
  *
  * Tokens do not expire. They live inside rendered HTML, and on a cached site that HTML may be
  * served for weeks; a token that expires there is an ad that silently stops counting (Odometer's
- * lesson). Abuse is bounded instead by the rate limit and the dedupe window in
- * {@see Visitors}.
+ * lesson). Abuse is bounded instead by the rate limit and the dedupe window in {@see Visitors}.
  */
-class Tokens extends Component
+class Tokens
 {
     /**
      * The query parameter a token travels in.
      *
-     * Not `token` — Craft's own, rejected with a 400 before any controller runs — and not `p`,
-     * which is how Craft is told which path was requested.
+     * Not `token` — Craft's own, for token routes — and not `p`, which once told Craft the path.
+     * The same name as Addi 5, so cached pages keep working.
      */
-    public const PARAM = 'addiToken';
+    public const string PARAM = 'addiToken';
 
-    public const KIND_IMPRESSION = 'i';
-    public const KIND_CLICK = 'c';
-    public const KIND_SLOT = 's';
-    public const KIND_REPORT = 'r';
+    public const string KIND_IMPRESSION = 'i';
+
+    public const string KIND_CLICK = 'c';
+
+    public const string KIND_SLOT = 's';
+
+    public const string KIND_REPORT = 'r';
+
+    /** A buyer's link to upload the creative for a bought ad (the Commerce line). */
+    public const string KIND_CREATIVE = 'u';
+
+    private const int MAC_LENGTH = 64;
+
+    /** @var list<string>|null */
+    private ?array $keys = null;
+
+    /** @param list<string>|null $keys The signing key first, then any older keys still accepted. */
+    public function __construct(?array $keys = null)
+    {
+        $this->keys = $keys;
+    }
 
     public function impression(int $adId, int $siteId, string $placementUid = ''): string
     {
-        return $this->sign(self::KIND_IMPRESSION, [(string)$adId, (string)$siteId, $placementUid]);
+        return $this->sign(self::KIND_IMPRESSION, [(string) $adId, (string) $siteId, $placementUid]);
     }
 
     public function click(int $adId, int $siteId, string $placementUid = ''): string
     {
-        return $this->sign(self::KIND_CLICK, [(string)$adId, (string)$siteId, $placementUid]);
+        return $this->sign(self::KIND_CLICK, [(string) $adId, (string) $siteId, $placementUid]);
     }
 
     /**
@@ -55,14 +74,14 @@ class Tokens extends Component
      * cached copy) and signed in, so the endpoint never has to know which page asked — and a
      * visitor cannot add an ad the page did not allow.
      *
-     * @param int[] $adIds
-     * @param int[] $fallbackIds
+     * @param  int[]  $adIds
+     * @param  int[]  $fallbackIds
      */
     public function slot(string $placementUid, int $siteId, array $adIds, array $fallbackIds = [], string $mode = 'random'): string
     {
         return $this->sign(self::KIND_SLOT, [
             $placementUid,
-            (string)$siteId,
+            (string) $siteId,
             implode(',', array_map('intval', $adIds)),
             implode(',', array_map('intval', $fallbackIds)),
             preg_replace('/[^a-z]/', '', $mode) ?? 'random',
@@ -71,7 +90,12 @@ class Tokens extends Component
 
     public function report(int $advertiserId, string $reportKey): string
     {
-        return $this->sign(self::KIND_REPORT, [(string)$advertiserId, $reportKey]);
+        return $this->sign(self::KIND_REPORT, [(string) $advertiserId, $reportKey]);
+    }
+
+    public function creative(int $adId, string $reportKey): string
+    {
+        return $this->sign(self::KIND_CREATIVE, [(string) $adId, $reportKey]);
     }
 
     /**
@@ -87,15 +111,15 @@ class Tokens extends Component
 
         [$adId, $siteId, $placementUid] = $parts;
 
-        if (!ctype_digit($adId) || !ctype_digit($siteId) || (int)$adId <= 0 || (int)$siteId <= 0) {
+        if (! ctype_digit($adId) || ! ctype_digit($siteId) || (int) $adId <= 0 || (int) $siteId <= 0) {
             return null;
         }
 
-        if ($placementUid !== '' && !preg_match('/^[0-9a-f\-]{36}$/', $placementUid)) {
+        if ($placementUid !== '' && ! preg_match('/^[0-9a-f\-]{36}$/', $placementUid)) {
             return null;
         }
 
-        return ['adId' => (int)$adId, 'siteId' => (int)$siteId, 'placementUid' => $placementUid];
+        return ['adId' => (int) $adId, 'siteId' => (int) $siteId, 'placementUid' => $placementUid];
     }
 
     /**
@@ -109,11 +133,11 @@ class Tokens extends Component
             return null;
         }
 
-        $ids = static fn(string $csv): array => array_values(array_filter(array_map('intval', explode(',', $csv)), static fn(int $id) => $id > 0));
+        $ids = static fn (string $csv): array => array_values(array_filter(array_map('intval', explode(',', $csv)), static fn (int $id) => $id > 0));
 
         return [
             'placementUid' => $parts[0],
-            'siteId' => (int)$parts[1],
+            'siteId' => (int) $parts[1],
             'adIds' => $ids($parts[2]),
             'fallbackIds' => $ids($parts[3]),
             'mode' => $parts[4],
@@ -127,11 +151,25 @@ class Tokens extends Component
     {
         $parts = $this->verify($token, self::KIND_REPORT);
 
-        if ($parts === null || count($parts) !== 2 || !ctype_digit($parts[0])) {
+        if ($parts === null || count($parts) !== 2 || ! ctype_digit($parts[0])) {
             return null;
         }
 
-        return ['advertiserId' => (int)$parts[0], 'reportKey' => $parts[1]];
+        return ['advertiserId' => (int) $parts[0], 'reportKey' => $parts[1]];
+    }
+
+    /**
+     * @return array{adId: int, reportKey: string}|null
+     */
+    public function verifyCreative(string $token): ?array
+    {
+        $parts = $this->verify($token, self::KIND_CREATIVE);
+
+        if ($parts === null || count($parts) !== 2 || ! ctype_digit($parts[0])) {
+            return null;
+        }
+
+        return ['adId' => (int) $parts[0], 'reportKey' => $parts[1]];
     }
 
     /** @param string[] $parts */
@@ -139,11 +177,13 @@ class Tokens extends Component
     {
         foreach ($parts as $part) {
             if (str_contains($part, '|')) {
-                throw new \InvalidArgumentException('Token parts cannot contain “|”.');
+                throw new InvalidArgumentException('Token parts cannot contain “|”.');
             }
         }
 
-        return self::encode(Craft::$app->getSecurity()->hashData($kind . '|' . implode('|', $parts)));
+        $data = $kind.'|'.implode('|', $parts);
+
+        return self::encode(hash_hmac('sha256', $data, $this->keys()[0]).$data);
     }
 
     /**
@@ -160,13 +200,22 @@ class Tokens extends Component
 
         $decoded = self::decode($token);
 
-        if ($decoded === null) {
+        if ($decoded === null || strlen($decoded) <= self::MAC_LENGTH) {
             return null;
         }
 
-        $payload = Craft::$app->getSecurity()->validateData($decoded);
+        $mac = substr($decoded, 0, self::MAC_LENGTH);
+        $payload = substr($decoded, self::MAC_LENGTH);
+        $valid = false;
 
-        if (!is_string($payload)) {
+        foreach ($this->keys() as $key) {
+            if (hash_equals(hash_hmac('sha256', $payload, $key), $mac)) {
+                $valid = true;
+                break;
+            }
+        }
+
+        if (! $valid) {
             return null;
         }
 
@@ -187,12 +236,38 @@ class Tokens extends Component
 
     public static function decode(string $value): ?string
     {
-        if (!preg_match('/^[A-Za-z0-9\-_]+$/', $value)) {
+        if (! preg_match('/^[A-Za-z0-9\-_]+$/', $value)) {
             return null;
         }
 
         $decoded = base64_decode(strtr($value, '-_', '+/'), true);
 
         return $decoded === false || $decoded === '' ? null : $decoded;
+    }
+
+    /**
+     * The application key signs; the Craft 5 security key, when it is still set, also verifies,
+     * so impression and click links in pages cached before the upgrade keep counting.
+     *
+     * @return non-empty-list<string>
+     */
+    private function keys(): array
+    {
+        if ($this->keys === null) {
+            $keys = [(string) config('app.key')];
+            $legacy = Env::get('CRAFT_SECURITY_KEY');
+
+            if (is_string($legacy) && $legacy !== '') {
+                $keys[] = $legacy;
+            }
+
+            $this->keys = array_values(array_filter($keys, static fn (string $k) => $k !== ''));
+        }
+
+        if ($this->keys === []) {
+            throw new RuntimeException('Addi needs an application key (APP_KEY) to sign its tokens.');
+        }
+
+        return $this->keys;
     }
 }

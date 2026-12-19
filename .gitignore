@@ -1,11 +1,14 @@
 # Dependencies
 /vendor
+/node_modules
 composer.lock
+
+# Tooling
+/.phpunit.cache
+/.pest
+/.phpstan-cache
 
 # OS / editor cruft
 .DS_Store
 Thumbs.db
-
-# Test scratch
-tests/integration/.teardown-*
-tests/integration/.sweep-*
+.idea

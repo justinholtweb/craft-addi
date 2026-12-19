@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\models;
+namespace JustinHoltWeb\Addi\Models;
 
-use Craft;
-use craft\base\Model;
-use craft\validators\HandleValidator;
-use justinholtweb\addi\Plugin;
+use CraftCms\Cms\Validation\Rules\HandleRule;
+use Illuminate\Validation\Rule;
+use JustinHoltWeb\Addi\Services\Groups;
+use Override;
+
+use function CraftCms\Cms\t;
 
 /**
  * A group of ads and how it chooses among them.
@@ -19,22 +21,30 @@ use justinholtweb\addi\Plugin;
 class Group extends Model
 {
     /** Weighted random: each ad's chance is its weight over the total. */
-    public const MODE_RANDOM = 'random';
-    /** The first eligible ad in the group's order. A fallback chain. */
-    public const MODE_ORDERED = 'ordered';
-    /** Pro. Several ads in one slot, one at a time, on a timer. */
-    public const MODE_SLIDER = 'slider';
-    /** Pro. Several ads side by side. */
-    public const MODE_GRID = 'grid';
-    /** Pro. Weighted random, reported as a test with a winner. */
-    public const MODE_SPLIT = 'split';
+    public const string MODE_RANDOM = 'random';
 
-    public const MODES = [self::MODE_RANDOM, self::MODE_ORDERED, self::MODE_SLIDER, self::MODE_GRID, self::MODE_SPLIT];
-    public const PRO_MODES = [self::MODE_SLIDER, self::MODE_GRID, self::MODE_SPLIT];
+    /** The first eligible ad in the group's order. A fallback chain. */
+    public const string MODE_ORDERED = 'ordered';
+
+    /** Pro. Several ads in one slot, one at a time, on a timer. */
+    public const string MODE_SLIDER = 'slider';
+
+    /** Pro. Several ads side by side. */
+    public const string MODE_GRID = 'grid';
+
+    /** Pro. Weighted random, reported as a test with a winner. */
+    public const string MODE_SPLIT = 'split';
+
+    public const array MODES = [self::MODE_RANDOM, self::MODE_ORDERED, self::MODE_SLIDER, self::MODE_GRID, self::MODE_SPLIT];
+
+    public const array PRO_MODES = [self::MODE_SLIDER, self::MODE_GRID, self::MODE_SPLIT];
 
     public ?string $uid = null;
+
     public string $name = '';
+
     public string $handle = '';
+
     public string $mode = self::MODE_RANDOM;
 
     /** How many ads a grid or slider shows. */
@@ -43,25 +53,34 @@ class Group extends Model
     /** Seconds between slides. */
     public int $interval = 8;
 
-    protected function defineRules(): array
+    #[Override]
+    public function getRules(): array
     {
         return [
-            [['name', 'handle'], 'required'],
-            [['name', 'handle'], 'string', 'max' => 255],
-            [['handle'], HandleValidator::class],
-            [['handle'], 'validateHandleIsFree'],
-            [['mode'], 'in', 'range' => self::MODES],
-            [['count'], 'integer', 'min' => 1, 'max' => 24],
-            [['interval'], 'integer', 'min' => 2, 'max' => 600],
+            'name' => ['required', 'string', 'max:255'],
+            'handle' => ['required', 'string', 'max:255', 'regex:/^[a-zA-Z][a-zA-Z0-9_]*$/', new HandleRule],
+            'mode' => [Rule::in(self::MODES)],
+            'count' => ['integer', 'min:1', 'max:24'],
+            'interval' => ['integer', 'min:2', 'max:600'],
         ];
     }
 
-    public function validateHandleIsFree(): void
+    #[Override]
+    public function attributeLabels(): array
     {
-        $existing = Plugin::getInstance()->groups->getGroupByHandle($this->handle);
+        return [
+            'name' => t('Name', category: 'addi'),
+            'handle' => t('Handle', category: 'addi'),
+        ];
+    }
 
-        if ($existing !== null && $existing->uid !== $this->uid) {
-            $this->addError('handle', Craft::t('addi', '“{handle}” is already in use.', ['handle' => $this->handle]));
+    #[Override]
+    protected function checks(): void
+    {
+        $existing = app(Groups::class)->getGroupByHandle($this->handle);
+
+        if ($this->handle !== '' && $existing !== null && $existing->uid !== $this->uid) {
+            $this->addError('handle', t('“{handle}” is already in use.', ['handle' => $this->handle], category: 'addi'));
         }
     }
 
@@ -73,7 +92,7 @@ class Group extends Model
      */
     public function effectiveMode(bool $isPro): string
     {
-        if (!$isPro && in_array($this->mode, self::PRO_MODES, true)) {
+        if (! $isPro && in_array($this->mode, self::PRO_MODES, true)) {
             return self::MODE_RANDOM;
         }
 
@@ -89,11 +108,11 @@ class Group extends Model
     public static function modeOptions(): array
     {
         return [
-            self::MODE_RANDOM => Craft::t('addi', 'Weighted random'),
-            self::MODE_ORDERED => Craft::t('addi', 'Ordered (first eligible)'),
-            self::MODE_SLIDER => Craft::t('addi', 'Slider (Pro)'),
-            self::MODE_GRID => Craft::t('addi', 'Grid (Pro)'),
-            self::MODE_SPLIT => Craft::t('addi', 'Split test (Pro)'),
+            self::MODE_RANDOM => t('Weighted random', category: 'addi'),
+            self::MODE_ORDERED => t('Ordered (first eligible)', category: 'addi'),
+            self::MODE_SLIDER => t('Slider (Pro)', category: 'addi'),
+            self::MODE_GRID => t('Grid (Pro)', category: 'addi'),
+            self::MODE_SPLIT => t('Split test (Pro)', category: 'addi'),
         ];
     }
 

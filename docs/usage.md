@@ -2,8 +2,11 @@
 title: Ads, groups and placements
 slug: usage
 order: 30
-summary: The three things Addi is made of — what each ad type is for, how groups rotate, where placements put things — and the Twig API.
+summary: The three things Addi is made of — what each ad type is for, how groups rotate, where placements put things, refresh — and the Twig and Blade API.
 ---
+
+> **Craft 6 (beta).** These docs are for Addi 6, the Craft CMS 6 line. Craft 6 is in beta, so use
+> caution before running it in production. Addi 5 is the stable release for Craft 5.
 
 ## Ads
 
@@ -26,7 +29,7 @@ its code, or its link, because the link is written into the code. They can turn 
 type, which removes the code.
 
 This is enforced in the element's own validation, so it applies however the ad is saved: through
-the control panel, element actions, `resave`, GraphQL or another plugin.
+the control panel, element actions, `craft:resave`, or another plugin.
 
 ### Schedule and booking
 
@@ -52,7 +55,7 @@ project config.
 | **Grid** (Pro) | Several ads side by side. |
 | **Split test** (Pro) | Weighted random, reported as a test. **Reports → Split tests** names the leader and says whether its lead is more than noise. |
 
-An ad's weight is set per group: on the group's page, or on the ad's **Groups** tab.
+An ad's weight is set per group: on the group's page, or in the **Groups** table on the ad's page.
 
 ## Placements
 
@@ -61,11 +64,14 @@ the same slots exist on staging and production.
 
 | Where | |
 |---|---|
-| **Manual** | Wherever a template prints `{{ craft.addi.placement('handle') }}`: a sidebar, a header slot. |
+| **Manual** | Wherever a template prints `{{ craft.addi.placement('handle') }}` (Twig) or `@addiPlacement('handle')` (Blade): a sidebar, a header slot. |
 | **Before content** / **After content** | At the start or end of the article container. |
 | **After paragraph** | After paragraph *N*. You can set a minimum article length, and choose to put the ad at the end of shorter articles. |
 | **Head code** / **Body-end code** | Code ads written before `</head>` or `</body>`, such as AdSense Auto Ads or an Ad Manager bootstrap. These are not rotated or counted. |
 | **Sticky** (Pro) | Pinned to the top, bottom or a bottom corner of the screen. It can be closed. |
+| **Popup** (Pro) | A dialog over the page, opened on load, after a delay, at a scroll depth or on exit intent. |
+| **Slide-in layer** (Pro) | A panel that slides in at the bottom right, bottom left or bottom centre, opened the same ways. |
+| **Page peel** (Pro) | A folded corner at the top right or top left that opens into the ad when the visitor points at it, taps it or tabs to it. |
 
 The content placements find the article by the content-container selector (in settings, or set
 per placement). It's more reliable to pass the article through the filter in the template:
@@ -74,27 +80,73 @@ per placement). It's more reliable to pass the article through the filter in the
 {{ entry.body|addiContent }}
 ```
 
+```blade
+@addiContent($entry->body)
+```
+
 Content placements are then applied to exactly that HTML, and Addi doesn't search the page for
 them.
+
+### Refresh
+
+A placement (Pro) can show a new ad on a timer: **Show a new ad every** *N* seconds, from 30 to
+3,600, and **At most** *M* times per page view (0 for no limit). The slot only refreshes while at
+least half of it is in view and the browser tab is showing. Each refresh is a new draw from the
+same candidates, preferring ads that aren't on screen already. A newly drawn ad counts its own
+impression on the usual rule.
+
+- **AdSense is never refreshed.** Google's policies don't allow it. A slot showing an AdSense ad
+  stops refreshing, and AdSense ads are left out of later draws.
+- **Google Ad Manager** refreshes through GPT's own `refresh()`, which is how Ad Manager expects
+  it, and counts a new impression.
+- When the draw lands on the same house ad that is already showing, nothing changes and nothing
+  is counted.
+- Slider groups already change on their own timer and are not refreshed. Popups, layers and peels
+  aren't refreshed either.
+
+On Lite the setting is ignored and the slot simply doesn't refresh.
 
 A placement can point at one ad rather than a group. An ad exists only in the environment it was
 made in, though, so for placements that deploy between environments, point at a group.
 
-## Twig
+## Twig and Blade
 
 ```twig
 {{ craft.addi.placement('sidebar') }}   {# a placement's slot #}
-{{ craft.addi.group('sponsors') }}      {# a group's slot, no placement #}
+{{ addi.group('sponsors') }}            {# a group's slot, no placement (the addi global) #}
 {{ craft.addi.ad('spring-sale') }}      {# one ad's slot #}
 
 {{ entry.body|addiContent }}            {# content placements, applied here #}
 
-{% for ad in craft.addi.ads().type('image').all() %}
+{% for ad in craft.addi.ads({ type: 'image' }).all() %}
     <a href="{{ craft.addi.clickUrl(ad) }}">{{ ad.title }}</a>
 {% endfor %}
 
 {{ craft.addi.runtime({ nonce: myCspNonce }) }}   {# only when automatic placements are off #}
+
+{# AMP templates (Pro) #}
+{{ craft.addi.ampHead() }}                 {# in <head>: the amp-ad and amp-analytics scripts #}
+{{ craft.addi.ampPlacement('sidebar') }}   {# a placement as AMP markup #}
+{{ craft.addi.ampGroup('sponsors') }}      {# a group as AMP markup #}
+```
+
+The same API in Blade, through the `$addi` global, `$craft->addi()`, or directives:
+
+```blade
+{{ $addi->placement('sidebar') }}
+{{ $craft->addi()->group('sponsors') }}
+
+@addiPlacement('sidebar')
+@addiGroup('sponsors')
+@addiAd('spring-sale')
+@addiContent($entry->body)
+@addiRuntime
+@addiAmpHead
+@addiAmpPlacement('sidebar')
 ```
 
 Every method that prints an ad prints a **slot**: the cache-safe markup the runtime chooses from.
-None of them prints a pre-chosen ad. See [Delivery and tracking](delivery-and-tracking).
+None of them prints a pre-chosen ad. See [Delivery and tracking](delivery-and-tracking). The AMP
+methods are the exception: AMP pages run no page script, so the ad is drawn when the page renders,
+visitor rules can't be checked (ads with any are left out), and consent uses AMP's own
+`data-block-on-consent`. Automatic placements leave AMP pages alone.

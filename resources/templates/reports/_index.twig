@@ -1,0 +1,27 @@
+{% import "addi/reports/_macros" as addi %}
+<div class="addi-report">
+    {{ addi.rangeForm(rangeAction, from, to, fullReports, liteDays) }}
+    {{ addi.stats(totals) }}
+
+    <h2>{{ "Impressions per day"|t('addi') }}</h2>
+    {{ addi.chart(daily, 'impressions') }}
+    <h2>{{ "Clicks per day"|t('addi') }}</h2>
+    {{ addi.chart(daily, 'clicks') }}
+
+    <h2>{{ "By ad"|t('addi') }}</h2>
+    {{ addi.table(byAd, "Ad"|t('addi')) }}
+
+    {% if fullReports %}
+        <h2>{{ "By placement"|t('addi') }}</h2>
+        {{ addi.table(byPlacement, "Placement"|t('addi')) }}
+
+        {% if splitGroups|length %}
+            <h2>{{ "Split tests"|t('addi') }}</h2>
+            <ul>
+                {% for group in splitGroups %}
+                    <li><a href="{{ group.url }}">{{ group.name }}</a></li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    {% endif %}
+</div>

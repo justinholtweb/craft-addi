@@ -2,14 +2,18 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\models;
+namespace JustinHoltWeb\Addi\Models;
 
-use Craft;
-use craft\base\ElementInterface;
-use craft\elements\Entry;
-use craft\elements\User;
-use craft\web\Request as WebRequest;
-use justinholtweb\addi\Plugin;
+use CraftCms\Cms\Element\Contracts\ElementInterface;
+use CraftCms\Cms\Entry\Elements\Entry;
+use CraftCms\Cms\Route\MatchedElement;
+use CraftCms\Cms\Support\Facades\Sites;
+use CraftCms\Cms\User\Elements\User;
+use Illuminate\Http\Request;
+use JustinHoltWeb\Addi\Plugin;
+use JustinHoltWeb\Addi\Services\Geo;
+use JustinHoltWeb\Addi\Services\Visitors;
+use Throwable;
 
 /**
  * Everything the matcher may know about the page being rendered.
@@ -22,20 +26,33 @@ use justinholtweb\addi\Plugin;
 class Context
 {
     private bool $userResolved = false;
+
     private ?User $user = null;
 
+    private bool $geoResolved = false;
+
+    private ?string $geoCountry = null;
+
+    private ?string $geoRegion = null;
+
+    /**
+     * @param  string  $uri  No leading or trailing slash; the homepage is `''`.
+     * @param  array<string, string>  $queryParams
+     * @param  string|null  $country  Uppercase ISO code from the CDN header, if there is one.
+     * @param  string|null  $region  ISO 3166-2 (`US-CA`), when something already knows it.
+     * @param  string|null  $ip  The visitor's address, for the geo database (Pro). Never stored.
+     */
     public function __construct(
         public readonly int $siteId,
         public readonly string $siteUid,
-        /** No leading or trailing slash; the homepage is `''`. */
         public readonly string $uri,
         public readonly ?ElementInterface $element = null,
-        /** @var array<string, string> */
         public readonly array $queryParams = [],
-        /** Uppercase ISO code from the CDN header, if there is one. */
         public readonly ?string $country = null,
         ?User $user = null,
         bool $userKnown = false,
+        public readonly ?string $region = null,
+        public readonly ?string $ip = null,
     ) {
         if ($userKnown) {
             $this->user = $user;
@@ -43,26 +60,40 @@ class Context
         }
     }
 
-    public static function fromRequest(): self
+    public static function fromRequest(?Request $request = null): self
     {
-        $site = Craft::$app->getSites()->getCurrentSite();
-        $request = Craft::$app->getRequest();
-        $matched = Craft::$app->getUrlManager()->getMatchedElement();
-        $web = $request instanceof WebRequest;
+        $site = Sites::getCurrentSite();
+        $request ??= request();
 
-        $header = Plugin::getInstance()->getSettings()->countryHeader;
-        $country = $web && $header !== '' ? strtoupper(trim((string)$request->getHeaders()->get($header))) : '';
+        $matched = null;
+
+        try {
+            $found = MatchedElement::get();
+            $matched = $found instanceof ElementInterface ? $found : null;
+        } catch (Throwable) {
+        }
+
+        $header = (string) Plugin::getInstance()->getSettings()->countryHeader;
+        $country = $header !== '' ? strtoupper(trim((string) $request->header($header))) : '';
+
+        $query = [];
+
+        foreach ($request->query() as $name => $value) {
+            if (is_array($value)) {
+                $value = reset($value);
+            }
+
+            $query[(string) $name] = is_scalar($value) ? (string) $value : '';
+        }
 
         return new self(
-            siteId: (int)$site->id,
-            siteUid: (string)$site->uid,
-            uri: $web ? trim($request->getPathInfo(), '/') : '',
-            element: $matched instanceof ElementInterface ? $matched : null,
-            queryParams: $web ? array_map(
-                static fn($value) => is_array($value) ? (string)reset($value) : (string)$value,
-                $request->getQueryParams(),
-            ) : [],
+            siteId: (int) $site->id,
+            siteUid: (string) $site->uid,
+            uri: trim($request->craftPath(), '/'),
+            element: $matched,
+            queryParams: $query,
             country: preg_match('/^[A-Z]{2}$/', $country) ? $country : null,
+            ip: $request->ip(),
         );
     }
 
@@ -77,13 +108,44 @@ class Context
     }
 
     /**
+     * The visitor's country: the CDN header when there is one, else the geo database (Pro).
+     * Looked up on first use only, so a page with no country rule never touches the database.
+     */
+    public function country(): ?string
+    {
+        return $this->country ?? $this->geo()[0];
+    }
+
+    /** The visitor's region as ISO 3166-2 (`US-CA`), from the geo database (Pro). */
+    public function region(): ?string
+    {
+        return $this->region ?? $this->geo()[1];
+    }
+
+    /** @return array{0: ?string, 1: ?string} */
+    private function geo(): array
+    {
+        if (! $this->geoResolved) {
+            $this->geoResolved = true;
+
+            if ($this->ip !== null && Plugin::getInstance()->isPro()) {
+                $found = app(Geo::class)->lookup($this->ip);
+                $this->geoCountry = $found['country'] ?? null;
+                $this->geoRegion = $found['region'] ?? null;
+            }
+        }
+
+        return [$this->geoCountry, $this->geoRegion];
+    }
+
+    /**
      * The signed-in user — resolved on first use, and only by looking for a session cookie
-     * before asking Craft. Asking Craft opens a session, and a session ends page caching.
+     * before asking Craft. Asking Craft starts a session, and a session ends page caching.
      */
     public function user(): ?User
     {
-        if (!$this->userResolved) {
-            $this->user = Plugin::getInstance()->visitors->identityIfSignedIn();
+        if (! $this->userResolved) {
+            $this->user = app(Visitors::class)->identityIfSignedIn();
             $this->userResolved = true;
         }
 

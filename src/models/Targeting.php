@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\models;
+namespace JustinHoltWeb\Addi\Models;
 
-use Craft;
+use Illuminate\Validation\Rule;
+use Override;
+
+use function CraftCms\Cms\t;
 
 /**
  * Where, and to whom, an ad or a placement may show.
@@ -18,33 +21,39 @@ use Craft;
  * - **Visitor rules** — device, referrer, language, day and time, frequency cap. These differ
  *   between two people looking at the same cached copy, so they travel to the browser with each
  *   candidate and the runtime decides.
- * - **Account rules** — signed in, user group, country. These need the server *and* the visitor.
- *   With server delivery (Pro) they are decided exactly, in the uncached endpoint. With client
- *   delivery they are decided at render, and only ever by looking for a session cookie before
- *   asking Craft — so an anonymous visitor never has a session opened (which would end page
- *   caching for the whole site).
+ * - **Account rules** — signed in, user group, country, region. These need the server *and* the
+ *   visitor. With server delivery (Pro) they are decided exactly, in the uncached endpoint. With
+ *   client delivery they are decided at render, and only ever by looking for a session cookie
+ *   before asking Craft — so an anonymous visitor never has a session opened (which would end
+ *   page caching for the whole site).
  *
  * Device and the page rules are Lite. Everything else is Pro, and {@see usesProConditions()} is
  * how the matcher fails closed on a downgrade.
  */
 class Targeting extends ConfigModel
 {
-    public const PAGES_ALL = 'all';
-    public const PAGES_HOME = 'home';
-    public const PAGES_INCLUDE = 'include';
+    public const string PAGES_ALL = 'all';
 
-    public const AUTH_ANY = 'any';
-    public const AUTH_GUESTS = 'guests';
-    public const AUTH_MEMBERS = 'members';
+    public const string PAGES_HOME = 'home';
 
-    public const DEVICES = ['mobile', 'tablet', 'desktop'];
+    public const string PAGES_INCLUDE = 'include';
+
+    public const string AUTH_ANY = 'any';
+
+    public const string AUTH_GUESTS = 'guests';
+
+    public const string AUTH_MEMBERS = 'members';
+
+    public const array DEVICES = ['mobile', 'tablet', 'desktop'];
+
+    /** The keys Lite may change. A Lite save keeps the rest as a Pro licence left them. */
+    public const array LITE_KEYS = ['pages', 'uriInclude', 'uriExclude', 'sectionUids', 'siteUids', 'devices'];
 
     // Page rules (Lite)
-    // -------------------------------------------------------------------------
 
     public string $pages = self::PAGES_ALL;
 
-    /** @var string[] URI patterns, `*` as a wildcard. Used when {@see $pages} is `include`. */
+    /** @var string[] URI patterns, `*` as a wildcard. Used when {@see} is `include`. */
     public array $uriInclude = [];
 
     /** @var string[] URI patterns never to show on, whatever else matched. */
@@ -57,7 +66,6 @@ class Targeting extends ConfigModel
     public array $siteUids = [];
 
     // Visitor rules
-    // -------------------------------------------------------------------------
 
     /** @var string[] Any of {@see DEVICES}. Empty means every device. Lite. */
     public array $devices = [];
@@ -85,51 +93,56 @@ class Targeting extends ConfigModel
     public array $queryParams = [];
 
     // Account rules (Pro)
-    // -------------------------------------------------------------------------
 
     public string $auth = self::AUTH_ANY;
 
     /** @var string[] */
     public array $userGroupUids = [];
 
-    /** @var string[] ISO 3166 alpha-2 codes, read from the configured CDN header. */
+    /** @var string[] ISO 3166 alpha-2 codes, from the CDN header or the geo database. */
     public array $countries = [];
 
+    /** @var string[] ISO 3166-2 codes (`US-CA`, `DE-BY`), from the geo database. */
+    public array $regions = [];
+
+    #[Override]
     public function applyConfig(array $config): void
     {
         // A CP textarea posts one string; a stored config is already a list.
-        foreach (['uriInclude', 'uriExclude', 'referrers', 'languages', 'queryParams', 'countries'] as $key) {
+        foreach (['uriInclude', 'uriExclude', 'referrers', 'languages', 'queryParams', 'countries', 'regions'] as $key) {
             if (isset($config[$key]) && is_string($config[$key])) {
                 $config[$key] = self::lines($config[$key]);
             }
         }
 
-        // Checkbox groups post `''` when nothing is ticked.
+        // Checkbox groups post `''` (or nothing) when nothing is ticked.
         foreach (['sectionUids', 'siteUids', 'devices', 'days', 'userGroupUids'] as $key) {
-            if (isset($config[$key]) && !is_array($config[$key])) {
-                $config[$key] = $config[$key] === '' ? [] : [(string)$config[$key]];
+            if (array_key_exists($key, $config) && ! is_array($config[$key])) {
+                $config[$key] = in_array($config[$key], ['', null], true) ? [] : [(string) $config[$key]];
             }
         }
 
         parent::applyConfig($config);
     }
 
+    #[Override]
     public function normalize(): void
     {
-        $clean = static fn(array $values): array => array_values(array_unique(array_filter(
-            array_map(static fn($v) => trim((string)$v), $values),
-            static fn(string $v) => $v !== '',
+        $clean = static fn (array $values): array => array_values(array_unique(array_filter(
+            array_map(static fn ($v) => is_scalar($v) ? trim((string) $v) : '', $values),
+            static fn (string $v) => $v !== '',
         )));
 
         foreach (['uriInclude', 'uriExclude', 'sectionUids', 'siteUids', 'referrers', 'languages', 'queryParams', 'userGroupUids'] as $key) {
             $this->$key = $clean($this->$key);
         }
 
-        $this->uriInclude = array_map(static fn(string $p) => trim($p, '/'), $this->uriInclude);
-        $this->uriExclude = array_map(static fn(string $p) => trim($p, '/'), $this->uriExclude);
+        $this->uriInclude = array_map(static fn (string $p) => trim($p, '/'), $this->uriInclude);
+        $this->uriExclude = array_map(static fn (string $p) => trim($p, '/'), $this->uriExclude);
         $this->devices = array_values(array_intersect(self::DEVICES, $clean($this->devices)));
-        $this->days = array_values(array_filter($clean($this->days), static fn(string $d) => ctype_digit($d) && (int)$d <= 6));
+        $this->days = array_values(array_filter($clean($this->days), static fn (string $d) => ctype_digit($d) && (int) $d <= 6));
         $this->countries = array_map('strtoupper', $clean($this->countries));
+        $this->regions = array_map('strtoupper', $clean($this->regions));
         $this->languages = array_map('strtolower', $this->languages);
         $this->timeFrom = $this->timeFrom !== null && trim($this->timeFrom) !== '' ? trim($this->timeFrom) : null;
         $this->timeTo = $this->timeTo !== null && trim($this->timeTo) !== '' ? trim($this->timeTo) : null;
@@ -143,24 +156,37 @@ class Targeting extends ConfigModel
         }
     }
 
-    protected function defineRules(): array
+    #[Override]
+    public function getRules(): array
     {
         return [
-            [['pages'], 'in', 'range' => [self::PAGES_ALL, self::PAGES_HOME, self::PAGES_INCLUDE]],
-            [['auth'], 'in', 'range' => [self::AUTH_ANY, self::AUTH_GUESTS, self::AUTH_MEMBERS]],
-            [['timeFrom', 'timeTo'], 'match', 'pattern' => '/^([01]\d|2[0-3]):[0-5]\d$/',
-                'message' => Craft::t('addi', 'Use 24-hour time, like 09:30.'), ],
-            [['frequencyCap'], 'integer', 'min' => 0, 'max' => 1000],
-            [['frequencyHours'], 'integer', 'min' => 1, 'max' => 24 * 90],
-            [['countries'], 'each', 'rule' => ['match', 'pattern' => '/^[A-Z]{2}$/']],
-            [['pages'], 'validateInclude', 'skipOnEmpty' => false],
+            'pages' => [Rule::in([self::PAGES_ALL, self::PAGES_HOME, self::PAGES_INCLUDE])],
+            'auth' => [Rule::in([self::AUTH_ANY, self::AUTH_GUESTS, self::AUTH_MEMBERS])],
+            'timeFrom' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'timeTo' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'frequencyCap' => ['integer', 'min:0', 'max:1000'],
+            'frequencyHours' => ['integer', 'min:1', 'max:'.(24 * 90)],
+            'countries.*' => ['regex:/^[A-Z]{2}$/'],
+            'regions.*' => ['regex:/^[A-Z]{2}-[A-Z0-9]{1,3}$/'],
         ];
     }
 
-    public function validateInclude(): void
+    #[Override]
+    public function getMessages(): array
+    {
+        return [
+            'timeFrom.regex' => t('Use 24-hour time, like 09:30.', category: 'addi'),
+            'timeTo.regex' => t('Use 24-hour time, like 09:30.', category: 'addi'),
+            'countries.*.regex' => t('Countries are two-letter codes, like GB or US.', category: 'addi'),
+            'regions.*.regex' => t('Regions look like US-CA or DE-BY.', category: 'addi'),
+        ];
+    }
+
+    #[Override]
+    protected function checks(): void
     {
         if ($this->pages === self::PAGES_INCLUDE && $this->uriInclude === []) {
-            $this->addError('uriInclude', Craft::t('addi', 'List at least one URI, or choose “All pages”.'));
+            $this->addError('uriInclude', t('List at least one URI, or choose “All pages”.', category: 'addi'));
         }
     }
 
@@ -181,12 +207,13 @@ class Targeting extends ConfigModel
             || $this->queryParams !== []
             || $this->auth !== self::AUTH_ANY
             || $this->userGroupUids !== []
-            || $this->countries !== [];
+            || $this->countries !== []
+            || $this->regions !== [];
     }
 
     public function usesAccountConditions(): bool
     {
-        return $this->auth !== self::AUTH_ANY || $this->userGroupUids !== [] || $this->countries !== [];
+        return $this->auth !== self::AUTH_ANY || $this->userGroupUids !== [] || $this->countries !== [] || $this->regions !== [];
     }
 
     /**
@@ -205,22 +232,22 @@ class Targeting extends ConfigModel
             'from' => $this->timeFrom,
             'to' => $this->timeTo,
             'cap' => $this->frequencyCap > 0 ? [$this->frequencyCap, $this->frequencyHours] : null,
-        ], static fn($v) => $v !== null && $v !== []);
+        ], static fn ($v) => $v !== null && $v !== []);
     }
 
     /** One line for an index: where this shows. */
     public function summary(): string
     {
         $where = match ($this->pages) {
-            self::PAGES_HOME => Craft::t('addi', 'Homepage'),
-            self::PAGES_INCLUDE => Craft::t('addi', '{n} URI rules', ['n' => count($this->uriInclude)]),
-            default => Craft::t('addi', 'All pages'),
+            self::PAGES_HOME => t('Homepage', category: 'addi'),
+            self::PAGES_INCLUDE => t('{n} URI rules', ['n' => count($this->uriInclude)], category: 'addi'),
+            default => t('All pages', category: 'addi'),
         };
 
         $extra = [];
 
         if ($this->sectionUids !== []) {
-            $extra[] = Craft::t('addi', '{n} sections', ['n' => count($this->sectionUids)]);
+            $extra[] = t('{n} sections', ['n' => count($this->sectionUids)], category: 'addi');
         }
 
         if ($this->devices !== []) {
@@ -228,15 +255,18 @@ class Targeting extends ConfigModel
         }
 
         if ($this->usesProConditions()) {
-            $extra[] = Craft::t('addi', 'visitor rules');
+            $extra[] = t('visitor rules', category: 'addi');
         }
 
-        return $extra ? $where . ' · ' . implode(' · ', $extra) : $where;
+        return $extra ? $where.' · '.implode(' · ', $extra) : $where;
     }
 
     /** @return string[] */
-    public static function lines(string $value): array
+    public static function lines(?string $value): array
     {
-        return array_values(array_filter(array_map('trim', preg_split('/[\r\n,]+/', $value) ?: []), static fn($v) => $v !== ''));
+        return array_values(array_filter(
+            array_map('trim', preg_split('/[\r\n,]+/', (string) $value) ?: []),
+            static fn ($v) => $v !== '',
+        ));
     }
 }

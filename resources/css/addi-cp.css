@@ -1,0 +1,77 @@
+/* Addi control panel: the report screens. Loaded on every CP page, so every rule is scoped to an
+   .addi-* class. Craft 6's CP lacks most of Craft 5's palette variables, so each has a fallback. */
+
+.addi-report { display: flex; flex-direction: column; gap: 20px; }
+
+.addi-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.addi-range input[type="date"] {
+  padding: 6px 8px;
+  border: 1px solid var(--gray-300, #cdd8e4);
+  border-radius: var(--small-border-radius, 4px);
+  background: var(--white, #fff);
+  color: inherit;
+  font: inherit;
+}
+.addi-range button,
+.addi-button {
+  padding: 6px 12px;
+  border: 1px solid var(--gray-300, #cdd8e4);
+  border-radius: var(--small-border-radius, 4px);
+  background: var(--gray-100, #eef0f3);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+
+.addi-light { color: var(--gray-500, #606d7b); }
+
+.addi-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+}
+.addi-stats > div {
+  padding: 14px 16px;
+  border-radius: var(--large-border-radius, 6px);
+  background: var(--gray-050, #f8f9fb);
+  border: 1px solid var(--gray-100, #eef0f3);
+}
+.addi-stat-value { font-size: 28px; font-weight: 600; line-height: 1.2; }
+.addi-stat-label {
+  color: var(--gray-500, #606d7b);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.addi-chart { width: 100%; height: auto; display: block; }
+.addi-chart .addi-bar { fill: var(--indigo-500, #6366f1); }
+.addi-chart .addi-bar--clicks { fill: var(--teal-500, #14b8a6); }
+.addi-chart text { fill: var(--gray-500, #606d7b); font-size: 10px; }
+
+.addi-table { width: 100%; border-collapse: collapse; }
+.addi-table th,
+.addi-table td {
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--gray-100, #eef0f3);
+}
+.addi-table thead th { color: var(--gray-500, #606d7b); font-weight: 500; font-size: 12px; }
+.addi-table .addi-n { text-align: right; font-variant-numeric: tabular-nums; }
+
+.addi-pro-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--gray-100, #eef0f3);
+  color: var(--gray-600, #4a5562);
+  vertical-align: middle;
+  margin-left: 4px;
+}
+
+.addi-winner { font-weight: 600; color: var(--green-600, #16a34a); }

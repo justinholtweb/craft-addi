@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\helpers;
+namespace JustinHoltWeb\Addi\Helpers;
 
 /**
  * String surgery on finished HTML.
@@ -36,7 +36,7 @@ class HtmlSplicer
             $offset = $headEnd;
         }
 
-        if (!preg_match($pattern, $html, $match, PREG_OFFSET_CAPTURE, $offset)) {
+        if (! preg_match($pattern, $html, $match, PREG_OFFSET_CAPTURE, $offset)) {
             return null;
         }
 
@@ -55,21 +55,21 @@ class HtmlSplicer
         $selector = trim($selector);
 
         if (preg_match('/^([a-zA-Z][a-zA-Z0-9-]*)$/', $selector, $m)) {
-            return '/<(' . preg_quote($m[1], '/') . ')(?=[\s>\/])[^>]*>/i';
+            return '/<('.preg_quote($m[1], '/').')(?=[\s>\/])[^>]*>/i';
         }
 
         if (preg_match('/^([a-zA-Z][a-zA-Z0-9-]*)?\.([a-zA-Z_][\w-]*)$/', $selector, $m)) {
             $tag = $m[1] !== '' ? preg_quote($m[1], '/') : '[a-zA-Z][a-zA-Z0-9-]*';
 
-            return '/<(' . $tag . ')\s[^>]*(?<![\w-])class\s*=\s*(["\'])(?:[^"\']*\s)?' . preg_quote($m[2], '/') . '(?:\s[^"\']*)?\2[^>]*>/i';
+            return '/<('.$tag.')\s[^>]*(?<![\w-])class\s*=\s*(["\'])(?:[^"\']*\s)?'.preg_quote($m[2], '/').'(?:\s[^"\']*)?\2[^>]*>/i';
         }
 
         if (preg_match('/^#([a-zA-Z_][\w-]*)$/', $selector, $m)) {
-            return '/<([a-zA-Z][a-zA-Z0-9-]*)\s[^>]*(?<![\w-])id\s*=\s*(["\']?)' . preg_quote($m[1], '/') . '\2(?=[\s>\/])[^>]*>/i';
+            return '/<([a-zA-Z][a-zA-Z0-9-]*)\s[^>]*(?<![\w-])id\s*=\s*(["\']?)'.preg_quote($m[1], '/').'\2(?=[\s>\/])[^>]*>/i';
         }
 
         if (preg_match('/^\[([a-zA-Z_][\w-]*)\]$/', $selector, $m)) {
-            return '/<([a-zA-Z][a-zA-Z0-9-]*)\s(?:[^>]*\s)?' . preg_quote($m[1], '/') . '(?=[\s=>\/])[^>]*>/i';
+            return '/<([a-zA-Z][a-zA-Z0-9-]*)\s(?:[^>]*\s)?'.preg_quote($m[1], '/').'(?=[\s=>\/])[^>]*>/i';
         }
 
         return null;
@@ -83,7 +83,7 @@ class HtmlSplicer
     public static function matchingClose(string $html, string $tag, int $from): ?int
     {
         $depth = 1;
-        $pattern = '/<(\/?)(' . preg_quote($tag, '/') . '|script|style|template|textarea)(?=[\s>\/])[^>]*>/i';
+        $pattern = '/<(\/?)('.preg_quote($tag, '/').'|script|style|template|textarea)(?=[\s>\/])[^>]*>/i';
         $offset = $from;
 
         while (preg_match($pattern, $html, $m, PREG_OFFSET_CAPTURE, $offset)) {
@@ -92,9 +92,9 @@ class HtmlSplicer
             $offset = $m[0][1] + strlen($m[0][0]);
 
             if ($name !== $tag) {
-                if (!$isClose) {
+                if (! $isClose) {
                     // Jump to the end of the raw-text element.
-                    $end = stripos($html, '</' . $name, $offset);
+                    $end = stripos($html, '</'.$name, $offset);
 
                     if ($end === false) {
                         return null;
@@ -112,7 +112,7 @@ class HtmlSplicer
                 if ($depth === 0) {
                     return $m[0][1];
                 }
-            } elseif (!str_ends_with(rtrim($m[0][0], '>'), '/')) {
+            } elseif (! str_ends_with(rtrim($m[0][0], '>'), '/')) {
                 $depth++;
             }
         }
@@ -143,11 +143,12 @@ class HtmlSplicer
 
             if (str_starts_with($tag, '</p')) {
                 $ends[] = $offset;
+
                 continue;
             }
 
             $name = strtolower($m[1][0]);
-            $close = stripos($html, '</' . $name, $offset);
+            $close = stripos($html, '</'.$name, $offset);
 
             if ($close === false) {
                 break;

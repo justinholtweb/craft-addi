@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\services;
+namespace JustinHoltWeb\Addi\Services;
 
-use craft\base\Component;
-use justinholtweb\addi\elements\Ad;
-use justinholtweb\addi\models\Context;
-use justinholtweb\addi\models\Edition;
-use justinholtweb\addi\models\Group;
-use justinholtweb\addi\models\Placement;
-use justinholtweb\addi\models\Targeting;
-use justinholtweb\addi\Plugin;
+use JustinHoltWeb\Addi\Elements\Ad;
+use JustinHoltWeb\Addi\Models\Context;
+use JustinHoltWeb\Addi\Models\Edition;
+use JustinHoltWeb\Addi\Models\Group;
+use JustinHoltWeb\Addi\Models\Placement;
+use JustinHoltWeb\Addi\Models\Settings;
+use JustinHoltWeb\Addi\Models\Targeting;
+use JustinHoltWeb\Addi\Plugin;
 
 /**
  * The only place that decides what may serve, on the server.
@@ -24,7 +24,7 @@ use justinholtweb\addi\Plugin;
  * a network ad type, a visitor or account condition, a sticky placement — does not serve.
  * Failing open would put a members-only or one-country campaign in front of everyone.
  */
-class Matcher extends Component
+class Matcher
 {
     /**
      * The ads an item (group or single ad) may serve on this page, each with its weight.
@@ -37,10 +37,8 @@ class Matcher extends Component
             return [];
         }
 
-        $plugin = Plugin::getInstance();
-
         if ($itemType === Placement::ITEM_AD) {
-            $ad = $plugin->ads->getAdByUid($itemUid);
+            $ad = app(Ads::class)->getAdByUid($itemUid);
 
             return $ad !== null && $this->adServes($ad, $context, $checkAccount)
                 ? [['ad' => $ad, 'weight' => max(1, $ad->weight)]]
@@ -49,8 +47,8 @@ class Matcher extends Component
 
         $candidates = [];
 
-        foreach ($plugin->ads->getGroupAds($itemUid) as $ad) {
-            $weight = (int)($ad->groupWeight ?? $ad->weight);
+        foreach (app(Ads::class)->getGroupAds($itemUid) as $ad) {
+            $weight = (int) ($ad->groupWeight ?? $ad->weight);
 
             if ($weight > 0 && $this->adServes($ad, $context, $checkAccount)) {
                 $candidates[] = ['ad' => $ad, 'weight' => $weight];
@@ -72,28 +70,28 @@ class Matcher extends Component
 
         $isPro = Plugin::getInstance()->isPro();
 
-        if (!$isPro && $ad->usesPro()) {
+        if (! $isPro && $ad->usesPro()) {
             return false;
         }
 
         $targeting = $ad->getTargeting();
 
-        if (!$this->pageMatches($targeting, $context, $isPro)) {
+        if (! $this->pageMatches($targeting, $context, $isPro)) {
             return false;
         }
 
-        return !$checkAccount || $this->accountMatches($targeting, $context, $isPro);
+        return ! $checkAccount || $this->accountMatches($targeting, $context, $isPro);
     }
 
     public function placementServes(Placement $placement, Context $context): bool
     {
-        if (!$placement->enabled) {
+        if (! $placement->enabled) {
             return false;
         }
 
         $isPro = Plugin::getInstance()->isPro();
 
-        if (!$isPro && ($placement->type === Placement::TYPE_STICKY || $placement->getTargeting()->usesProConditions())) {
+        if (! $isPro && $placement->usesPro()) {
             return false;
         }
 
@@ -108,15 +106,15 @@ class Matcher extends Component
      */
     public function pageMatches(Targeting $targeting, Context $context, bool $isPro): bool
     {
-        if ($targeting->siteUids !== [] && !in_array($context->siteUid, $targeting->siteUids, true)) {
+        if ($targeting->siteUids !== [] && ! in_array($context->siteUid, $targeting->siteUids, true)) {
             return false;
         }
 
-        if ($targeting->pages === Targeting::PAGES_HOME && !$context->isHomepage()) {
+        if ($targeting->pages === Targeting::PAGES_HOME && ! $context->isHomepage()) {
             return false;
         }
 
-        if ($targeting->pages === Targeting::PAGES_INCLUDE && !$this->uriMatchesAny($context->uri, $targeting->uriInclude)) {
+        if ($targeting->pages === Targeting::PAGES_INCLUDE && ! $this->uriMatchesAny($context->uri, $targeting->uriInclude)) {
             return false;
         }
 
@@ -124,11 +122,11 @@ class Matcher extends Component
             return false;
         }
 
-        if ($targeting->sectionUids !== [] && !in_array($context->sectionUid(), $targeting->sectionUids, true)) {
+        if ($targeting->sectionUids !== [] && ! in_array($context->sectionUid(), $targeting->sectionUids, true)) {
             return false;
         }
 
-        if ($isPro && $targeting->queryParams !== [] && !$this->queryMatches($targeting->queryParams, $context->queryParams)) {
+        if ($isPro && $targeting->queryParams !== [] && ! $this->queryMatches($targeting->queryParams, $context->queryParams)) {
             return false;
         }
 
@@ -136,18 +134,22 @@ class Matcher extends Component
     }
 
     /**
-     * Signed in, user groups and country (Pro).
+     * Signed in, user groups, country and region (Pro).
      *
      * Exact in server delivery. In client delivery this runs at render, so on a fully cached site
      * it is decided per cached copy — the docs say so and recommend server delivery for it.
      */
     public function accountMatches(Targeting $targeting, Context $context, bool $isPro): bool
     {
-        if (!$isPro || !$targeting->usesAccountConditions()) {
+        if (! $isPro || ! $targeting->usesAccountConditions()) {
             return true;
         }
 
-        if ($targeting->countries !== [] && ($context->country === null || !in_array($context->country, $targeting->countries, true))) {
+        if ($targeting->countries !== [] && ! in_array($context->country(), $targeting->countries, true)) {
+            return false;
+        }
+
+        if ($targeting->regions !== [] && ! in_array($context->region(), $targeting->regions, true)) {
             return false;
         }
 
@@ -174,7 +176,7 @@ class Matcher extends Component
                 return true;
             }
 
-            $groupUids = array_map(static fn($g) => $g->uid, $user->getGroups());
+            $groupUids = array_map(static fn ($g) => $g->uid, $user->getGroups());
 
             return array_intersect($groupUids, $targeting->userGroupUids) !== [];
         }
@@ -207,21 +209,21 @@ class Matcher extends Component
             return $uri === '' || $uri === '__home__';
         }
 
-        $regex = '#^' . str_replace('\*', '.*', preg_quote($pattern, '#')) . '$#i';
+        $regex = '#^'.str_replace('\*', '.*', preg_quote($pattern, '#')).'$#i';
 
         return preg_match($regex, $uri) === 1;
     }
 
     /**
-     * @param string[] $rules `name` (present) or `name=value`
-     * @param array<string, string> $params
+     * @param  string[]  $rules  `name` (present) or `name=value`
+     * @param  array<string, string>  $params
      */
     public function queryMatches(array $rules, array $params): bool
     {
         foreach ($rules as $rule) {
             [$name, $value] = array_pad(explode('=', $rule, 2), 2, null);
 
-            if (!array_key_exists($name, $params)) {
+            if (! array_key_exists($name, $params)) {
                 continue;
             }
 
@@ -242,7 +244,7 @@ class Matcher extends Component
     /** The group a placement's item resolves to, for its mode. Null for a single ad. */
     public function groupFor(string $itemType, ?string $itemUid): ?Group
     {
-        return $itemType === Placement::ITEM_GROUP ? Plugin::getInstance()->groups->getGroupByUid($itemUid) : null;
+        return $itemType === Placement::ITEM_GROUP ? app(Groups::class)->getGroupByUid($itemUid) : null;
     }
 
     /** Whether this edition delivers through the endpoint. */
@@ -250,7 +252,7 @@ class Matcher extends Component
     {
         $plugin = Plugin::getInstance();
 
-        return $plugin->getSettings()->deliveryMode === \justinholtweb\addi\models\Settings::DELIVERY_SERVER
+        return $plugin->getSettings()->getDeliveryMode() === Settings::DELIVERY_SERVER
             && Edition::allowsServerDelivery($plugin->isPro());
     }
 }

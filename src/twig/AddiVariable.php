@@ -2,72 +2,118 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\twig;
+namespace JustinHoltWeb\Addi\Twig;
 
-use Craft;
-use justinholtweb\addi\elements\Ad;
-use justinholtweb\addi\elements\db\AdQuery;
-use justinholtweb\addi\models\Context;
-use justinholtweb\addi\models\Placement;
-use justinholtweb\addi\Plugin;
-use Twig\Markup;
+use CraftCms\Cms\Support\Facades\Sites;
+use Illuminate\Support\HtmlString;
+use JustinHoltWeb\Addi\Elements\Ad;
+use JustinHoltWeb\Addi\Elements\Queries\AdQuery;
+use JustinHoltWeb\Addi\Models\Context;
+use JustinHoltWeb\Addi\Models\Placement;
+use JustinHoltWeb\Addi\Plugin;
+use JustinHoltWeb\Addi\Services\Ads;
+use JustinHoltWeb\Addi\Services\Amp;
+use JustinHoltWeb\Addi\Services\Groups;
+use JustinHoltWeb\Addi\Services\Injector;
+use JustinHoltWeb\Addi\Services\Placements;
+use JustinHoltWeb\Addi\Services\Renderer;
 
 /**
- * `craft.addi`.
+ * The template API: `craft.addi` and `addi` in Twig, `$craft->addi()` and `$addi` in Blade.
  *
- * Every method that prints an ad prints a *slot* — the cache-safe markup the runtime chooses
- * from — never a single pre-chosen ad. The runtime itself is added by the injector; a site that
- * turns automatic injection off prints it with `craft.addi.runtime()`.
+ * One object for both engines, so they can't drift. Every method that prints an ad prints a
+ * *slot* — the cache-safe markup the runtime chooses from — never a single pre-chosen ad. The
+ * runtime itself is added by the injector; a site that turns automatic injection off prints it
+ * with `runtime()`.
+ *
+ * Returns `HtmlString`, which Twig treats as safe and Blade's `{{ }}` prints unescaped.
  */
 class AddiVariable
 {
     /** A placement's slot, by handle. Any placement type may be printed manually. */
-    public function placement(string $handle): Markup
+    public function placement(string $handle): HtmlString
     {
-        $plugin = Plugin::getInstance();
-        $placement = $plugin->placements->getPlacementByHandle($handle);
+        $placement = app(Placements::class)->getPlacementByHandle($handle);
 
-        if ($placement === null || !$plugin->getSettings()->enabled) {
-            return $this->markup('');
+        if ($placement === null || ! Plugin::getInstance()->getSettings()->enabled) {
+            return new HtmlString('');
         }
 
-        if ($placement->isCode()) {
-            return $this->markup($plugin->renderer->codeBlock($placement, Context::fromRequest()));
-        }
+        $renderer = app(Renderer::class);
 
-        return $this->markup($plugin->renderer->placementSlot($placement, Context::fromRequest()));
+        return new HtmlString($placement->isCode()
+            ? $renderer->codeBlock($placement, Context::fromRequest())
+            : $renderer->placementSlot($placement, Context::fromRequest()));
     }
 
     /** A group's slot, by handle, with no placement. Counted without a placement. */
-    public function group(string $handle): Markup
+    public function group(string $handle): HtmlString
     {
-        $plugin = Plugin::getInstance();
-        $group = $plugin->groups->getGroupByHandle($handle);
+        $group = app(Groups::class)->getGroupByHandle($handle);
 
-        if ($group === null || !$plugin->getSettings()->enabled) {
-            return $this->markup('');
+        if ($group === null || ! Plugin::getInstance()->getSettings()->enabled) {
+            return new HtmlString('');
         }
 
-        return $this->markup($plugin->renderer->slot(Placement::ITEM_GROUP, $group->uid, Context::fromRequest()));
+        return new HtmlString(app(Renderer::class)->slot(Placement::ITEM_GROUP, $group->uid, Context::fromRequest()));
     }
 
     /** One ad's slot, by handle (or the ad itself). */
-    public function ad(string|Ad $ad): Markup
+    public function ad(string|Ad $ad): HtmlString
     {
-        $plugin = Plugin::getInstance();
-        $ad = is_string($ad) ? $plugin->ads->getAdByHandle($ad) : $ad;
+        $ad = is_string($ad) ? app(Ads::class)->getAdByHandle($ad) : $ad;
 
-        if ($ad === null || !$plugin->getSettings()->enabled) {
-            return $this->markup('');
+        if ($ad === null || ! Plugin::getInstance()->getSettings()->enabled) {
+            return new HtmlString('');
         }
 
-        return $this->markup($plugin->renderer->slot(Placement::ITEM_AD, $ad->uid, Context::fromRequest()));
+        return new HtmlString(app(Renderer::class)->slot(Placement::ITEM_AD, $ad->uid, Context::fromRequest()));
     }
 
+    /**
+     * The content placements, applied to one piece of content — the same as Twig's
+     * `|addiContent` filter and Blade's `@addiContent()`.
+     */
+    public function content(mixed $html): HtmlString
+    {
+        return new HtmlString(app(Injector::class)->applyToFragment((string) $html));
+    }
+
+    /**
+     * AMP (Pro): a placement as AMP markup, drawn at render. Use on AMP templates instead of
+     * `placement()`, and put `ampHead()` in the page's `<head>`.
+     */
+    public function ampPlacement(string $handle): HtmlString
+    {
+        $placement = app(Placements::class)->getPlacementByHandle($handle);
+
+        return new HtmlString($placement !== null ? app(Amp::class)->placement($placement, Context::fromRequest()) : '');
+    }
+
+    /** AMP (Pro): a group as AMP markup. */
+    public function ampGroup(string $handle): HtmlString
+    {
+        $group = app(Groups::class)->getGroupByHandle($handle);
+
+        return new HtmlString($group !== null ? app(Amp::class)->slot(Placement::ITEM_GROUP, $group->uid, Context::fromRequest()) : '');
+    }
+
+    /** AMP (Pro): the `amp-ad` and `amp-analytics` component scripts, for `<head>`. */
+    public function ampHead(): HtmlString
+    {
+        return new HtmlString(app(Amp::class)->headTags());
+    }
+
+    /** @param array<string, mixed> $criteria */
     public function ads(array $criteria = []): AdQuery
     {
         $query = Ad::find();
-        Craft::configure($query, $criteria);
+
+        foreach ($criteria as $name => $value) {
+            if (method_exists($query, $name)) {
+                $query->$name($value);
+            }
+        }
 
         return $query;
     }
@@ -76,31 +122,25 @@ class AddiVariable
      * The stylesheet, config and script, for sites with automatic injection off. Pass the page's
      * CSP nonce if it has one: `craft.addi.runtime({nonce: cspNonce})`.
      *
-     * @param array{nonce?: string, styleNonce?: string} $options
+     * @param  array{nonce?: string, styleNonce?: string}  $options
      */
-    public function runtime(array $options = []): Markup
+    public function runtime(array $options = []): HtmlString
     {
         $nonce = $options['nonce'] ?? null;
 
-        return $this->markup(Plugin::getInstance()->renderer->runtimeTags($nonce, $options['styleNonce'] ?? $nonce));
+        return new HtmlString(app(Renderer::class)->runtimeTags($nonce, $options['styleNonce'] ?? $nonce));
     }
 
     /** The tracked click URL for an ad, for templates that build their own creative. */
     public function clickUrl(Ad $ad, ?string $placementHandle = null): ?string
     {
-        $plugin = Plugin::getInstance();
-        $placementUid = $placementHandle ? (string)$plugin->placements->getPlacementByHandle($placementHandle)?->uid : '';
+        $placementUid = $placementHandle ? (string) app(Placements::class)->getPlacementByHandle($placementHandle)?->uid : '';
 
-        return $plugin->renderer->clickUrl($ad, (int)Craft::$app->getSites()->getCurrentSite()->id, $placementUid);
+        return app(Renderer::class)->clickUrl($ad, (int) Sites::getCurrentSite()->id, $placementUid);
     }
 
     public function isPro(): bool
     {
         return Plugin::getInstance()->isPro();
-    }
-
-    private function markup(string $html): Markup
-    {
-        return new Markup($html, Craft::$app->charset);
     }
 }

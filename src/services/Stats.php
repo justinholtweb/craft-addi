@@ -2,63 +2,70 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\services;
+namespace JustinHoltWeb\Addi\Services;
 
-use Craft;
-use craft\base\Component;
-use craft\db\Query;
-use craft\helpers\Db;
+use CraftCms\Cms\Cms;
+use CraftCms\Cms\Support\Facades\ElementCaches;
+use CraftCms\Cms\Support\Facades\Sites;
 use DateInterval;
 use DateTime;
 use DateTimeZone;
-use justinholtweb\addi\elements\Ad;
-use justinholtweb\addi\models\Group;
-use justinholtweb\addi\Plugin;
-use justinholtweb\addi\records\Table;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use JustinHoltWeb\Addi\Database\Tables;
+use JustinHoltWeb\Addi\Elements\Ad;
+use JustinHoltWeb\Addi\Models\Group;
+use JustinHoltWeb\Addi\Plugin;
 use Throwable;
-use yii\db\Expression;
 
 /**
  * The ledger: day buckets, running totals, caps and the reports built on them.
  *
- * Writing is two upserts and one conditional update, and no reads: the bucket for
- * (ad, site, placement, day) and the ad's running total each gain one through an `Expression`, so
- * concurrent hits never overwrite each other. A read-modify-write would lose impressions under
- * exactly the load an ad server lives under.
+ * Writing is one upsert, one increment and one conditional update, and no reads: the bucket for
+ * (ad, site, placement, day) and the ad's running total each gain one in SQL, so concurrent hits
+ * never overwrite each other. A read-modify-write would lose impressions under exactly the load
+ * an ad server lives under.
  *
- * Day buckets use the *site's* local date — "today" is a question about where the person reading
- * the report is standing — and that conversion happens here and nowhere else.
+ * Day buckets use the *system's* local date — "today" is a question about where the person
+ * reading the report is standing — and that conversion happens here and nowhere else.
  */
-class Stats extends Component
+class Stats
 {
-    public const KIND_IMPRESSION = 'impressions';
-    public const KIND_CLICK = 'clicks';
+    public const string KIND_IMPRESSION = 'impressions';
+
+    public const string KIND_CLICK = 'clicks';
+
+    /** The longest span one report may cover, whatever the edition. */
+    public const int MAX_SPAN_DAYS = 366;
 
     /**
      * Adds to an ad's counters. Fails quiet: a counter is never worth an error on somebody's page.
      */
     public function record(int $adId, int $siteId, string $placementUid, string $kind, int $amount = 1): bool
     {
-        if (!in_array($kind, [self::KIND_IMPRESSION, self::KIND_CLICK], true) || $amount < 1) {
+        if (! in_array($kind, [self::KIND_IMPRESSION, self::KIND_CLICK], true) || $amount < 1) {
             return false;
         }
 
         $totalColumn = $kind === self::KIND_IMPRESSION ? 'totalImpressions' : 'totalClicks';
+        $grammar = DB::getQueryGrammar();
 
         try {
-            Db::upsert(Table::STATS, [
-                'adId' => $adId,
-                'siteId' => $siteId,
-                'placementUid' => $placementUid,
-                'date' => $this->today(),
-                $kind => $amount,
-            ], [
-                $kind => new Expression("[[$kind]] + :addiAmount", [':addiAmount' => $amount]),
-            ], [], false);
+            DB::table(Tables::STATS)->upsert(
+                [[
+                    'adId' => $adId,
+                    'siteId' => $siteId,
+                    'placementUid' => $placementUid,
+                    'date' => $this->today(),
+                    'impressions' => $kind === self::KIND_IMPRESSION ? $amount : 0,
+                    'clicks' => $kind === self::KIND_CLICK ? $amount : 0,
+                ]],
+                ['adId', 'siteId', 'placementUid', 'date'],
+                [$kind => DB::raw($grammar->wrap(Tables::STATS.'.'.$kind).' + '.(int) $amount)],
+            );
 
-            $updated = Db::update(Table::ADS, [
-                $totalColumn => new Expression("[[$totalColumn]] + :addiTotal", [':addiTotal' => $amount]),
-            ], ['id' => $adId], [], false);
+            $updated = DB::table(Tables::ADS)->where('id', $adId)->increment($totalColumn, $amount);
 
             if ($updated > 0) {
                 $this->markExhaustedIfCapped($adId);
@@ -66,7 +73,7 @@ class Stats extends Component
 
             return true;
         } catch (Throwable $e) {
-            Craft::warning("Could not record $kind for ad $adId: " . $e->getMessage(), Plugin::LOG_CATEGORY);
+            Log::warning("Addi could not record $kind for ad $adId: ".$e->getMessage());
 
             return false;
         }
@@ -80,20 +87,19 @@ class Stats extends Component
      */
     public function markExhaustedIfCapped(int $adId): void
     {
-        $affected = Db::update(Table::ADS, ['exhausted' => true], [
-            'and',
-            ['id' => $adId, 'exhausted' => false],
-            ['or',
-                ['and', ['not', ['maxImpressions' => null]], '[[totalImpressions]] >= [[maxImpressions]]'],
-                ['and', ['not', ['maxClicks' => null]], '[[totalClicks]] >= [[maxClicks]]'],
-            ],
-        ], [], false);
+        $affected = DB::table(Tables::ADS)
+            ->where('id', $adId)
+            ->whereBool('exhausted', false)
+            ->where(fn (Builder $q) => $q
+                ->where(fn (Builder $q) => $q->whereNotNull('maxImpressions')->whereColumn('totalImpressions', '>=', 'maxImpressions'))
+                ->orWhere(fn (Builder $q) => $q->whereNotNull('maxClicks')->whereColumn('totalClicks', '>=', 'maxClicks')))
+            ->update(['exhausted' => true]);
 
         if ($affected > 0) {
-            Craft::info("Ad $adId reached its booked cap.", Plugin::LOG_CATEGORY);
+            Log::info("Addi: ad $adId reached its booked cap.");
 
             try {
-                Craft::$app->getElements()->invalidateCachesForElementType(Ad::class);
+                ElementCaches::invalidateForElementType(Ad::class);
             } catch (Throwable) {
             }
         }
@@ -105,17 +111,14 @@ class Stats extends Component
             || ($ad->maxClicks !== null && $ad->totalClicks >= $ad->maxClicks);
     }
 
-    /** The site's local date, as the bucket key. */
+    /** The system's local date, as the bucket key. */
     public function today(?DateTime $now = null): string
     {
         $now = $now ? clone $now : new DateTime('now', new DateTimeZone('UTC'));
-        $now->setTimezone(new DateTimeZone(Craft::$app->getTimeZone()));
+        $now->setTimezone(new DateTimeZone(Cms::systemTimezone()));
 
         return $now->format('Y-m-d');
     }
-
-    /** The longest span one report may cover, whatever the edition. */
-    public const MAX_SPAN_DAYS = 366;
 
     /**
      * A date range clamped to what this edition may report on.
@@ -127,22 +130,22 @@ class Stats extends Component
      *
      * @return array{0: string, 1: string} Inclusive `Y-m-d` bounds.
      */
-    public function range(?string $from, ?string $to, ?int $maxDays = null): array
+    public function range(?string $from, ?string $to, ?int $maxDays = null, ?string $today = null): array
     {
-        $today = $this->today();
+        $today ??= $this->today();
         $to = min($this->validDate($to) ?? $today, $today);
-        $from = min($this->validDate($from) ?? (new DateTime($to))->sub(new DateInterval('P29D'))->format('Y-m-d'), $today);
+        $from = min($this->validDate($from) ?? new DateTime($to)->sub(new DateInterval('P29D'))->format('Y-m-d'), $today);
 
         if ($from > $to) {
             [$from, $to] = [$to, $from];
         }
 
         $span = min($maxDays ?? self::MAX_SPAN_DAYS, self::MAX_SPAN_DAYS);
-        $spanFloor = (new DateTime($to))->sub(new DateInterval('P' . ($span - 1) . 'D'))->format('Y-m-d');
+        $spanFloor = new DateTime($to)->sub(new DateInterval('P'.($span - 1).'D'))->format('Y-m-d');
         $from = max($from, $spanFloor);
 
         if ($maxDays !== null) {
-            $floor = (new DateTime($today))->sub(new DateInterval('P' . ($maxDays - 1) . 'D'))->format('Y-m-d');
+            $floor = new DateTime($today)->sub(new DateInterval('P'.($maxDays - 1).'D'))->format('Y-m-d');
             $from = max($from, $floor);
             $to = max($to, $from);
         }
@@ -150,9 +153,9 @@ class Stats extends Component
         return [$from, $to];
     }
 
-    private function validDate(?string $value): ?string
+    private function validDate(mixed $value): ?string
     {
-        if ($value === null || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+        if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
             return null;
         }
 
@@ -162,51 +165,41 @@ class Stats extends Component
     }
 
     /**
-     * @param int[]|null $adIds
+     * @param  int[]|null  $adIds
+     */
+    private function ledger(string $from, string $to, ?array $adIds = null): Builder
+    {
+        return DB::table(Tables::STATS)
+            ->whereBetween('date', [$from, $to])
+            ->when($adIds !== null, fn (Builder $q) => $q->whereIn('adId', $adIds ?: [0]));
+    }
+
+    /**
+     * @param  int[]|null  $adIds
      * @return array{impressions: int, clicks: int}
      */
     public function totals(string $from, string $to, ?array $adIds = null, ?string $placementUid = null): array
     {
-        $query = (new Query())
-            ->select(['impressions' => 'SUM([[impressions]])', 'clicks' => 'SUM([[clicks]])'])
-            ->from(Table::STATS)
-            ->where(['between', 'date', $from, $to]);
+        $row = $this->ledger($from, $to, $adIds)
+            ->when($placementUid !== null, fn (Builder $q) => $q->where('placementUid', $placementUid))
+            ->selectRaw('SUM(impressions) as impressions, SUM(clicks) as clicks')
+            ->first();
 
-        if ($adIds !== null) {
-            $query->andWhere(['adId' => $adIds ?: [0]]);
-        }
-
-        if ($placementUid !== null) {
-            $query->andWhere(['placementUid' => $placementUid]);
-        }
-
-        $row = $query->one() ?: [];
-
-        return ['impressions' => (int)($row['impressions'] ?? 0), 'clicks' => (int)($row['clicks'] ?? 0)];
+        return ['impressions' => (int) ($row->impressions ?? 0), 'clicks' => (int) ($row->clicks ?? 0)];
     }
 
     /**
      * One row per day in the range, zero-filled, so a chart has no gaps that read as missing data.
      *
-     * @param int[]|null $adIds
+     * @param  int[]|null  $adIds
      * @return array<int, array{date: string, impressions: int, clicks: int}>
      */
     public function daily(string $from, string $to, ?array $adIds = null): array
     {
-        $query = (new Query())
-            ->select(['date', 'impressions' => 'SUM([[impressions]])', 'clicks' => 'SUM([[clicks]])'])
-            ->from(Table::STATS)
-            ->where(['between', 'date', $from, $to])
-            ->groupBy(['date']);
-
-        if ($adIds !== null) {
-            $query->andWhere(['adId' => $adIds ?: [0]]);
-        }
-
         $rows = [];
 
-        foreach ($query->all() as $row) {
-            $rows[substr((string)$row['date'], 0, 10)] = $row;
+        foreach ($this->ledger($from, $to, $adIds)->select('date')->selectRaw('SUM(impressions) as impressions, SUM(clicks) as clicks')->groupBy('date')->get() as $row) {
+            $rows[substr((string) $row->date, 0, 10)] = $row;
         }
 
         $series = [];
@@ -217,8 +210,8 @@ class Stats extends Component
             $key = $day->format('Y-m-d');
             $series[] = [
                 'date' => $key,
-                'impressions' => (int)($rows[$key]['impressions'] ?? 0),
-                'clicks' => (int)($rows[$key]['clicks'] ?? 0),
+                'impressions' => (int) ($rows[$key]->impressions ?? 0),
+                'clicks' => (int) ($rows[$key]->clicks ?? 0),
             ];
             $day->add(new DateInterval('P1D'));
         }
@@ -229,61 +222,51 @@ class Stats extends Component
     /**
      * Per-ad totals in the range, busiest first.
      *
-     * @param int[]|null $adIds
+     * @param  int[]|null  $adIds
      * @return array<int, array{adId: int, impressions: int, clicks: int, ctr: float}>
      */
     public function byAd(string $from, string $to, ?array $adIds = null): array
     {
-        $query = (new Query())
-            ->select(['adId', 'impressions' => 'SUM([[impressions]])', 'clicks' => 'SUM([[clicks]])'])
-            ->from(Table::STATS)
-            ->where(['between', 'date', $from, $to])
-            ->groupBy(['adId'])
-            ->orderBy(['impressions' => SORT_DESC]);
-
-        if ($adIds !== null) {
-            $query->andWhere(['adId' => $adIds ?: [0]]);
-        }
-
-        return array_map(fn(array $row) => [
-            'adId' => (int)$row['adId'],
-            'impressions' => (int)$row['impressions'],
-            'clicks' => (int)$row['clicks'],
-            'ctr' => $this->ctr((int)$row['clicks'], (int)$row['impressions']),
-        ], $query->all());
+        return $this->ledger($from, $to, $adIds)
+            ->select('adId')->selectRaw('SUM(impressions) as impressions, SUM(clicks) as clicks')
+            ->groupBy('adId')
+            ->orderByDesc('impressions')
+            ->get()
+            ->map(fn ($row) => [
+                'adId' => (int) $row->adId,
+                'impressions' => (int) $row->impressions,
+                'clicks' => (int) $row->clicks,
+                'ctr' => $this->ctr((int) $row->clicks, (int) $row->impressions),
+            ])
+            ->all();
     }
 
     /**
      * Per-placement totals in the range (Pro report).
      *
-     * @param int[]|null $adIds
+     * @param  int[]|null  $adIds
      * @return array<int, array{placementUid: string, impressions: int, clicks: int, ctr: float}>
      */
     public function byPlacement(string $from, string $to, ?array $adIds = null): array
     {
-        $query = (new Query())
-            ->select(['placementUid', 'impressions' => 'SUM([[impressions]])', 'clicks' => 'SUM([[clicks]])'])
-            ->from(Table::STATS)
-            ->where(['between', 'date', $from, $to])
-            ->groupBy(['placementUid'])
-            ->orderBy(['impressions' => SORT_DESC]);
-
-        if ($adIds !== null) {
-            $query->andWhere(['adId' => $adIds ?: [0]]);
-        }
-
-        return array_map(fn(array $row) => [
-            'placementUid' => (string)$row['placementUid'],
-            'impressions' => (int)$row['impressions'],
-            'clicks' => (int)$row['clicks'],
-            'ctr' => $this->ctr((int)$row['clicks'], (int)$row['impressions']),
-        ], $query->all());
+        return $this->ledger($from, $to, $adIds)
+            ->select('placementUid')->selectRaw('SUM(impressions) as impressions, SUM(clicks) as clicks')
+            ->groupBy('placementUid')
+            ->orderByDesc('impressions')
+            ->get()
+            ->map(fn ($row) => [
+                'placementUid' => (string) $row->placementUid,
+                'impressions' => (int) $row->impressions,
+                'clicks' => (int) $row->clicks,
+                'ctr' => $this->ctr((int) $row->clicks, (int) $row->impressions),
+            ])
+            ->all();
     }
 
-    /** Click-through rate as a percentage. Always a float — `/` hands back an int when exact. */
+    /** Click-through rate as a percentage. Always a float. */
     public function ctr(int $clicks, int $impressions): float
     {
-        return $impressions > 0 ? (float)round($clicks / $impressions * 100, 2) : 0.0;
+        return $impressions > 0 ? (float) round($clicks / $impressions * 100, 2) : 0.0;
     }
 
     /**
@@ -293,7 +276,7 @@ class Stats extends Component
      * confidence. It is a guide, not a verdict: it assumes independent impressions, which repeated
      * views from one visitor are not, so the report says "likely" rather than "proven".
      *
-     * @param int[] $adIds
+     * @param  int[]  $adIds
      * @return array{variants: array<int, array{adId: int, impressions: int, clicks: int, ctr: float, z: float|null, significant: bool}>, leaderId: int|null, enough: bool}
      */
     public function splitTest(array $adIds, string $from, string $to): array
@@ -308,6 +291,15 @@ class Stats extends Component
             $rows[$row['adId']] = array_merge($rows[$row['adId']], $row);
         }
 
+        return self::splitTestResult($rows);
+    }
+
+    /**
+     * @param  array<int, array{adId: int, impressions: int, clicks: int, ctr: float, z: float|null, significant: bool}>  $rows
+     * @return array{variants: array<int, array{adId: int, impressions: int, clicks: int, ctr: float, z: float|null, significant: bool}>, leaderId: int|null, enough: bool}
+     */
+    public static function splitTestResult(array $rows): array
+    {
         $leaderId = null;
         $best = -1.0;
 
@@ -350,7 +342,7 @@ class Stats extends Component
         $pooled = ($clicksA + $clicksB) / ($viewsA + $viewsB);
         $se = sqrt($pooled * (1 - $pooled) * (1 / $viewsA + 1 / $viewsB));
 
-        return $se > 0 ? (float)round(($pA - $pB) / $se, 3) : null;
+        return $se > 0 ? (float) round(($pA - $pB) / $se, 3) : null;
     }
 
     /**
@@ -361,22 +353,21 @@ class Stats extends Component
      */
     public function recount(): int
     {
-        $sums = (new Query())
-            ->select(['adId', 'impressions' => 'SUM([[impressions]])', 'clicks' => 'SUM([[clicks]])'])
-            ->from(Table::STATS)
-            ->groupBy(['adId'])
-            ->indexBy('adId')
-            ->all();
+        $sums = DB::table(Tables::STATS)
+            ->select('adId')->selectRaw('SUM(impressions) as impressions, SUM(clicks) as clicks')
+            ->groupBy('adId')
+            ->get()
+            ->keyBy('adId');
 
-        $ids = (new Query())->select(['id'])->from(Table::ADS)->column();
+        $ids = DB::table(Tables::ADS)->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         foreach ($ids as $id) {
-            Db::update(Table::ADS, [
-                'totalImpressions' => (int)($sums[$id]['impressions'] ?? 0),
-                'totalClicks' => (int)($sums[$id]['clicks'] ?? 0),
+            DB::table(Tables::ADS)->where('id', $id)->update([
+                'totalImpressions' => (int) ($sums[$id]->impressions ?? 0),
+                'totalClicks' => (int) ($sums[$id]->clicks ?? 0),
                 'exhausted' => false,
-            ], ['id' => $id], [], false);
-            $this->markExhaustedIfCapped((int)$id);
+            ]);
+            $this->markExhaustedIfCapped($id);
         }
 
         return count($ids);
@@ -394,54 +385,58 @@ class Stats extends Component
             return 0;
         }
 
-        $cutoff = (new DateTime($this->today()))->sub(new DateInterval('P' . $days . 'D'))->format('Y-m-d');
+        $cutoff = new DateTime($this->today())->sub(new DateInterval('P'.$days.'D'))->format('Y-m-d');
 
-        return Db::delete(Table::STATS, ['<', 'date', $cutoff]);
+        return DB::table(Tables::STATS)->where('date', '<', $cutoff)->delete();
     }
 
     /**
      * CSV rows for a range: one per ad, placement and day.
      *
-     * @param int[]|null $adIds
+     * @param  int[]|null  $adIds
      * @return array<int, array<int, string|int>>
      */
     public function csvRows(string $from, string $to, ?array $adIds = null): array
     {
-        $query = (new Query())
+        $query = DB::table(Tables::STATS.' as s')
+            ->join(Tables::ADS.' as a', 'a.id', '=', 's.adId')
             ->select(['s.date', 's.adId', 's.siteId', 's.placementUid', 's.impressions', 's.clicks', 'a.handle'])
-            ->from(['s' => Table::STATS])
-            ->innerJoin(['a' => Table::ADS], '[[a.id]] = [[s.adId]]')
-            ->where(['between', 's.date', $from, $to])
-            ->orderBy(['s.date' => SORT_ASC, 's.adId' => SORT_ASC]);
+            ->whereBetween('s.date', [$from, $to])
+            ->when($adIds !== null, fn (Builder $q) => $q->whereIn('s.adId', $adIds ?: [0]))
+            ->orderBy('s.date')
+            ->orderBy('s.adId');
 
-        if ($adIds !== null) {
-            $query->andWhere(['s.adId' => $adIds ?: [0]]);
-        }
-
-        $placements = Plugin::getInstance()->placements;
-        $sites = Craft::$app->getSites();
+        $placements = app(Placements::class);
         $rows = [['date', 'ad', 'site', 'placement', 'impressions', 'clicks', 'ctr']];
 
-        foreach ($query->all() as $row) {
+        foreach ($query->get() as $row) {
             $rows[] = [
-                substr((string)$row['date'], 0, 10),
-                (string)$row['handle'],
-                (string)($sites->getSiteById((int)$row['siteId'])->handle ?? $row['siteId']),
-                $row['placementUid'] !== '' ? ($placements->getPlacementByUid((string)$row['placementUid'])->handle ?? $row['placementUid']) : '',
-                (int)$row['impressions'],
-                (int)$row['clicks'],
-                number_format($this->ctr((int)$row['clicks'], (int)$row['impressions']), 2, '.', ''),
+                substr((string) $row->date, 0, 10),
+                (string) $row->handle,
+                (string) (Sites::getSiteById((int) $row->siteId)->handle ?? $row->siteId),
+                $row->placementUid !== '' ? ($placements->getPlacementByUid((string) $row->placementUid)->handle ?? (string) $row->placementUid) : '',
+                (int) $row->impressions,
+                (int) $row->clicks,
+                number_format($this->ctr((int) $row->clicks, (int) $row->impressions), 2, '.', ''),
             ];
         }
 
         return $rows;
     }
 
-    /** @param Group[] $groups */
+    /**
+     * @param  Group[]  $groups
+     * @return int[]
+     */
     public function groupAdIds(array $groups): array
     {
-        $uids = array_map(static fn(Group $g) => $g->uid, $groups);
+        $uids = array_map(static fn (Group $g) => (string) $g->uid, $groups);
 
-        return array_map('intval', (new Query())->select(['adId'])->distinct()->from(Table::GROUP_ADS)->where(['groupUid' => $uids ?: ['']])->column());
+        return DB::table(Tables::GROUP_ADS)
+            ->whereIn('groupUid', $uids ?: [''])
+            ->distinct()
+            ->pluck('adId')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 }

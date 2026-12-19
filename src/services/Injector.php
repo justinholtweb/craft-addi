@@ -2,87 +2,94 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\services;
+namespace JustinHoltWeb\Addi\Services;
 
-use Craft;
-use craft\base\Component;
-use craft\web\Request as WebRequest;
-use craft\web\Response;
-use justinholtweb\addi\helpers\HtmlSplicer;
-use justinholtweb\addi\models\Context;
-use justinholtweb\addi\models\Placement;
-use justinholtweb\addi\Plugin;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use JustinHoltWeb\Addi\Helpers\HtmlSplicer;
+use JustinHoltWeb\Addi\Http\Middleware\InjectAds;
+use JustinHoltWeb\Addi\Models\Context;
+use JustinHoltWeb\Addi\Models\Placement;
+use JustinHoltWeb\Addi\Plugin;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 /**
  * Splices automatic placements, and the runtime, into finished pages.
  *
- * `Response::EVENT_AFTER_PREPARE` rather than `{{ head() }}`/`{{ endBody() }}`, because plenty of
- * real Craft sites call neither, and a plugin whose headline feature silently does nothing there
- * is worse than one that rewrites a string carefully.
+ * A middleware on Craft's site group ({@see InjectAds}) rather
+ * than `{{ head() }}`/`{{ endBody() }}`, because plenty of real Craft sites call neither, and a
+ * plugin whose headline feature silently does nothing there is worse than one that rewrites a
+ * string carefully.
  *
  * Carefully means the family convention (`plugin-response-injection`, PWA's `Injector`): leave
  * alone anything that is not a page the site rendered as a page — console, CP, action and Ajax
- * requests, previews, errors, anything whose Content-Type is not HTML (a `.json.twig` template is
- * still a template response), and documents whose CSP carries `sandbox` (another plugin's frame
- * document). Every hook fails quiet: an ad is never worth a 500.
+ * requests, previews, errors, redirects, anything whose Content-Type is not HTML (a `.json.twig`
+ * template is still a template response), documents whose CSP carries `sandbox` (another plugin's
+ * frame document) and AMP documents. Every hook fails quiet: an ad is never worth a 500.
  */
-class Injector extends Component
+class Injector
 {
     /** @var array<string, true> Placement uids a template already placed through `|addiContent`. */
     private array $consumed = [];
 
-    public function handleResponse(Response $response): void
+    public function handleResponse(Request $request, Response $response): void
     {
         try {
-            $this->inject($response);
+            $this->inject($request, $response);
         } catch (Throwable $e) {
-            Craft::error('Could not inject ads: ' . $e->getMessage(), Plugin::LOG_CATEGORY);
+            Log::error('Addi could not inject ads: '.$e->getMessage());
         }
     }
 
-    public function inject(Response $response): void
+    public function inject(Request $request, Response $response): void
     {
-        $plugin = Plugin::getInstance();
-        $settings = $plugin->getSettings();
+        $settings = Plugin::getInstance()->getSettings();
 
-        if (!$settings->enabled || !$settings->autoInject || !$this->isPageResponse($response)) {
+        if (! $settings->enabled || ! $settings->autoInject || ! $this->isPageResponse($request, $response)) {
             return;
         }
 
-        $html = $response->content;
+        $html = $response->getContent();
 
-        if (!is_string($html) || $html === '' || stripos($html, '</body>') === false) {
+        if (! is_string($html) || $html === '' || stripos($html, '</body>') === false) {
             return;
         }
 
-        $context = Context::fromRequest();
-
-        if ($plugin->matcher->isExcluded($context->uri)) {
+        // An AMP page may not carry Addi's runtime (or any script of its own); it prints AMP
+        // markup through craft.addi.ampPlacement() instead.
+        if (Amp::isAmpDocument($html)) {
             return;
         }
 
+        $context = Context::fromRequest($request);
+
+        if (app(Matcher::class)->isExcluded($context->uri)) {
+            return;
+        }
+
+        $original = $html;
         $html = $this->applyPlacements($html, $context, false);
 
         if ($this->needsRuntime($html)) {
-            $html = HtmlSplicer::beforeBodyEnd($html, $plugin->renderer->runtimeTags(
+            $html = HtmlSplicer::beforeBodyEnd($html, app(Renderer::class)->runtimeTags(
                 $this->cspNonce($response, 'script'),
                 $this->cspNonce($response, 'style'),
             )) ?? $html;
         }
 
-        if ($html === $response->content) {
+        if ($html === $original) {
             return;
         }
 
-        $response->content = $html;
+        $response->setContent($html);
 
-        // `sendContentLengthHeader` stamped the length during prepare(), before this event; a
-        // longer body under the old length is truncated at exactly the byte the splice started.
-        $headers = $response->getHeaders();
-
-        if ($headers->has('content-length')) {
-            $headers->set('content-length', (string)strlen($html));
+        // A length stamped before this ran would truncate the page at exactly the byte the splice
+        // started.
+        if ($response->headers->has('content-length')) {
+            $response->headers->set('content-length', (string) strlen($html));
         }
     }
 
@@ -92,16 +99,15 @@ class Injector extends Component
      */
     public function applyPlacements(string $html, Context $context, bool $fragment): string
     {
-        $plugin = Plugin::getInstance();
-        $renderer = $plugin->renderer;
-        $settings = $plugin->getSettings();
+        $renderer = app(Renderer::class);
+        $settings = Plugin::getInstance()->getSettings();
 
-        foreach ($plugin->placements->getAllPlacements() as $placement) {
-            if (!$placement->isAutomatic() || isset($this->consumed[(string)$placement->uid])) {
+        foreach (app(Placements::class)->getAllPlacements() as $placement) {
+            if (! $placement->isAutomatic() || isset($this->consumed[(string) $placement->uid])) {
                 continue;
             }
 
-            if ($fragment && !$placement->isContent()) {
+            if ($fragment && ! $placement->isContent()) {
                 continue;
             }
 
@@ -125,14 +131,15 @@ class Injector extends Component
                 continue;
             }
 
-            if ($placement->type === Placement::TYPE_STICKY) {
+            if ($placement->isBodyEnd()) {
                 $html = HtmlSplicer::beforeBodyEnd($html, $markup) ?? $html;
+
                 continue;
             }
 
             $range = $fragment
                 ? [0, strlen($html)]
-                : HtmlSplicer::findContainer($html, $placement->selector !== '' ? $placement->selector : $settings->contentSelector);
+                : HtmlSplicer::findContainer($html, $placement->selector !== '' ? $placement->selector : $settings->getContentSelector());
 
             if ($range === null) {
                 continue;
@@ -149,7 +156,7 @@ class Injector extends Component
             }
 
             if ($fragment) {
-                $this->consumed[(string)$placement->uid] = true;
+                $this->consumed[(string) $placement->uid] = true;
             }
         }
 
@@ -175,9 +182,7 @@ class Injector extends Component
     /** For `|addiContent`: the content placements, applied to this fragment. */
     public function applyToFragment(string $html): string
     {
-        $plugin = Plugin::getInstance();
-
-        if (!$plugin->getSettings()->enabled || Craft::$app->getRequest()->getIsConsoleRequest() || Craft::$app->getRequest()->getIsCpRequest()) {
+        if (! Plugin::getInstance()->getSettings()->enabled || app()->runningInConsole() || request()->isCpRequest()) {
             return $html;
         }
 
@@ -187,35 +192,37 @@ class Injector extends Component
     public function needsRuntime(string $html): bool
     {
         return (str_contains($html, 'data-addi-slot') || str_contains($html, 'data-addi-code'))
-            && !str_contains($html, 'data-addi-runtime');
+            && ! str_contains($html, 'data-addi-runtime');
     }
 
     /**
      * Whether a response is a page the site rendered as a page.
      */
-    public function isPageResponse(Response $response): bool
+    public function isPageResponse(Request $request, Response $response): bool
     {
-        $request = Craft::$app->getRequest();
-
-        if (!$request instanceof WebRequest || !$request->getIsSiteRequest()) {
+        if (app()->runningInConsole() && ! app()->runningUnitTests()) {
             return false;
         }
 
-        if ($request->getIsActionRequest() || $request->getIsAjax() || $request->getIsPreview() || $request->getIsLivePreview()) {
+        if ($request->isCpRequest() || $request->isActionRequest()) {
             return false;
         }
 
-        if (!$response->getIsSuccessful() || $response->getIsRedirection()) {
+        if ($request->ajax() || $request->header('X-Inertia') !== null || app(Visitors::class)->isPreview($request)) {
             return false;
         }
 
-        $contentType = strtolower((string)$response->getHeaders()->get('content-type'));
-
-        if ($contentType !== '' && !str_contains($contentType, 'text/html')) {
+        if ($response instanceof StreamedResponse || $response instanceof BinaryFileResponse) {
             return false;
         }
 
-        if ($contentType === '' && !in_array($response->format, [Response::FORMAT_HTML, \craft\web\TemplateResponseFormatter::FORMAT], true)) {
+        if (! $response->isSuccessful()) {
+            return false;
+        }
+
+        $contentType = strtolower((string) $response->headers->get('content-type'));
+
+        if ($contentType !== '' && ! str_contains($contentType, 'text/html')) {
             return false;
         }
 
@@ -238,14 +245,14 @@ class Injector extends Component
      */
     public function cspNonce(Response $response, string $kind = 'script'): ?string
     {
-        $order = [$kind . '-src-elem', $kind . '-src', 'default-src'];
+        $order = [$kind.'-src-elem', $kind.'-src', 'default-src'];
 
         foreach ($this->cspHeaders($response) as $policy) {
             $directives = [];
 
             foreach (explode(';', $policy) as $directive) {
                 $parts = preg_split('/\s+/', trim($directive)) ?: [];
-                $name = strtolower((string)array_shift($parts));
+                $name = strtolower((string) array_shift($parts));
 
                 if ($name !== '') {
                     $directives[$name] = $parts;
@@ -253,7 +260,7 @@ class Injector extends Component
             }
 
             foreach ($order as $name) {
-                if (!isset($directives[$name])) {
+                if (! isset($directives[$name])) {
                     continue;
                 }
 
@@ -274,7 +281,7 @@ class Injector extends Component
     /** @return string[] */
     private function cspHeaders(Response $response): array
     {
-        return array_map('strval', (array)$response->getHeaders()->get('content-security-policy', [], false));
+        return array_map('strval', array_filter($response->headers->all('content-security-policy'), 'is_string'));
     }
 
     public function reset(): void

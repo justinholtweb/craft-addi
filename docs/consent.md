@@ -5,6 +5,9 @@ order: 50
 summary: Per-ad consent categories, the five consent sources (Toss, TCF, a cookie, your own script, none), and why a visitor who has not consented sees a house ad rather than a hole.
 ---
 
+> **Craft 6 (beta).** These docs are for Addi 6, the Craft CMS 6 line. Craft 6 is in beta, so use
+> caution before running it in production. Addi 5 is the stable release for Craft 5.
+
 ## Per ad
 
 Every ad has a **Needs consent** category:
@@ -36,7 +39,7 @@ a cached page would then carry one visitor's answer to everyone.
 | Setting | |
 |---|---|
 | **Automatic** (default) | Toss if it's installed and its consent kit is on. Otherwise consent isn't needed. |
-| **Toss** | The family consent manager. Addi listens through `Toss.onConsent()` or the `toss:consent` event. |
+| **Toss** | The family consent manager, when its Craft 6 version is installed. Addi listens through `Toss.onConsent()` or the `toss:consent` event. |
 | **IAB TCF v2** | Any TCF consent platform (`__tcfapi`). Purpose 1 grants the categories. A visitor to whom GDPR doesn't apply is treated as granted. |
 | **A cookie** | Set by your banner (CookieYes, Cookiebot, Complianz…). Name the cookie, and optionally a value it must contain, such as `advertisement:yes`. |
 | **My own script** | Call `Addi.grant('marketing')` / `Addi.deny('marketing')`, or dispatch `addi:consent` with `{ marketing: true }`. |

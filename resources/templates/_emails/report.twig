@@ -1,0 +1,49 @@
+{#- Advertiser report email (Pro). Plain tables and no external assets, so it reads the same in every client. -#}
+<!DOCTYPE html>
+<html lang="{{ language }}">
+<head><meta charset="utf-8"><title>{{ "Your ad report"|t('addi') }}</title></head>
+<body style="margin:0;padding:24px;background:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1c2833;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:8px;">
+    <tr><td style="padding:24px 24px 8px;">
+        <p style="margin:0 0 4px;font-size:13px;color:#607080;">{{ siteName }}</p>
+        <h1 style="margin:0 0 4px;font-size:20px;">{{ "Ad report for {name}"|t('addi', { name: advertiser.name }) }}</h1>
+        <p style="margin:0;font-size:14px;color:#607080;">{{ "{from} to {to}"|t('addi', { from: from, to: to }) }}</p>
+    </td></tr>
+    <tr><td style="padding:16px 24px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+                <td style="padding:8px 0;"><div style="font-size:12px;color:#607080;">{{ "Impressions"|t('addi') }}</div><div style="font-size:22px;font-weight:600;">{{ totals.impressions|number }}</div></td>
+                <td style="padding:8px 0;"><div style="font-size:12px;color:#607080;">{{ "Clicks"|t('addi') }}</div><div style="font-size:22px;font-weight:600;">{{ totals.clicks|number }}</div></td>
+                <td style="padding:8px 0;"><div style="font-size:12px;color:#607080;">{{ "CTR"|t('addi') }}</div><div style="font-size:22px;font-weight:600;">{{ totals.ctr|number_format(2) }}%</div></td>
+            </tr>
+        </table>
+    </td></tr>
+    {% if rows|length %}
+    <tr><td style="padding:0 24px 16px;">
+        <table role="presentation" width="100%" cellpadding="6" cellspacing="0" style="font-size:14px;border-collapse:collapse;">
+            <tr style="text-align:left;color:#607080;font-size:12px;">
+                <th style="border-bottom:1px solid #e3e5e8;">{{ "Ad"|t('addi') }}</th>
+                <th style="border-bottom:1px solid #e3e5e8;text-align:right;">{{ "Impressions"|t('addi') }}</th>
+                <th style="border-bottom:1px solid #e3e5e8;text-align:right;">{{ "Clicks"|t('addi') }}</th>
+                <th style="border-bottom:1px solid #e3e5e8;text-align:right;">{{ "CTR"|t('addi') }}</th>
+            </tr>
+            {% for row in rows %}
+            <tr>
+                <td style="border-bottom:1px solid #f0f1f3;">{{ row.name }}</td>
+                <td style="border-bottom:1px solid #f0f1f3;text-align:right;">{{ row.impressions|number }}</td>
+                <td style="border-bottom:1px solid #f0f1f3;text-align:right;">{{ row.clicks|number }}</td>
+                <td style="border-bottom:1px solid #f0f1f3;text-align:right;">{{ row.ctr|number_format(2) }}%</td>
+            </tr>
+            {% endfor %}
+        </table>
+    </td></tr>
+    {% else %}
+    <tr><td style="padding:0 24px 16px;font-size:14px;color:#607080;">{{ "None of your ads were shown in this period."|t('addi') }}</td></tr>
+    {% endif %}
+    <tr><td style="padding:8px 24px 24px;">
+        <a href="{{ reportUrl }}" style="display:inline-block;padding:10px 16px;background:#218C7E;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;">{{ "See the full report"|t('addi') }}</a>
+        <p style="margin:12px 0 0;font-size:12px;color:#8a96a3;">{{ "This link is private to you. Anyone who has it can see these numbers."|t('addi') }}</p>
+    </td></tr>
+</table>
+</body>
+</html>

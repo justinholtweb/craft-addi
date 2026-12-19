@@ -1,0 +1,80 @@
+{#
+ # Pieces of the report screens. Rendered inside the CP's own screen (contentTemplate), so no
+ # layout. Nothing here uses an inline style: the bar heights are SVG attributes.
+ #}
+{% macro chart(daily, key) %}
+    {% set top = 1 %}
+    {% for row in daily %}{% set top = max(top, row[key]) %}{% endfor %}
+    {% set n = daily|length %}
+    {% set w = 720 %}
+    {% set h = 140 %}
+    {% set barW = n ? (w / n) : w %}
+    <svg class="addi-chart" viewBox="0 0 {{ w }} {{ h + 16 }}" role="img" aria-label="{{ key }}" xmlns="http://www.w3.org/2000/svg">
+        {% for row in daily %}
+            {% set bh = (row[key] / top * h)|round(1) %}
+            <rect class="addi-bar{{ key == 'clicks' ? ' addi-bar--clicks' }}" x="{{ (loop.index0 * barW + 1)|round(2) }}" y="{{ h - bh }}" width="{{ max(1, barW - 2)|round(2) }}" height="{{ bh }}">
+                <title>{{ row.date }}: {{ row[key]|number }}</title>
+            </rect>
+        {% endfor %}
+        {% if n %}
+            <text x="0" y="{{ h + 13 }}">{{ (daily|first).date }}</text>
+            <text x="{{ w }}" y="{{ h + 13 }}" text-anchor="end">{{ (daily|last).date }}</text>
+        {% endif %}
+    </svg>
+{% endmacro %}
+
+{% macro rangeForm(action, from, to, fullReports, liteDays) %}
+    <form method="get" class="addi-range" action="{{ action }}">
+        <input type="date" name="from" value="{{ from }}" aria-label="{{ 'From'|t('addi') }}">
+        <span>–</span>
+        <input type="date" name="to" value="{{ to }}" aria-label="{{ 'To'|t('addi') }}">
+        <button type="submit">{{ "Show"|t('addi') }}</button>
+        {% if not fullReports %}
+            <span class="addi-light">{{ "Lite reports cover the last {n} days."|t('addi', { n: liteDays }) }} <span class="addi-pro-badge">PRO</span></span>
+        {% endif %}
+    </form>
+{% endmacro %}
+
+{% macro stats(totals) %}
+    <div class="addi-stats">
+        <div>
+            <div class="addi-stat-value">{{ totals.impressions|number }}</div>
+            <div class="addi-stat-label">{{ "Impressions"|t('addi') }}</div>
+        </div>
+        <div>
+            <div class="addi-stat-value">{{ totals.clicks|number }}</div>
+            <div class="addi-stat-label">{{ "Clicks"|t('addi') }}</div>
+        </div>
+        <div>
+            <div class="addi-stat-value">{{ totals.impressions ? (totals.clicks / totals.impressions * 100)|number_format(2) ~ '%' : '—' }}</div>
+            <div class="addi-stat-label">{{ "CTR"|t('addi') }}</div>
+        </div>
+    </div>
+{% endmacro %}
+
+{% macro table(rows, labelHeading) %}
+    {% if rows|length %}
+        <table class="addi-table">
+            <thead>
+                <tr>
+                    <th scope="col">{{ labelHeading }}</th>
+                    <th scope="col" class="addi-n">{{ "Impressions"|t('addi') }}</th>
+                    <th scope="col" class="addi-n">{{ "Clicks"|t('addi') }}</th>
+                    <th scope="col" class="addi-n">{{ "CTR"|t('addi') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                    <tr>
+                        <th scope="row">{% if row.url ?? false %}<a href="{{ row.url }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}</th>
+                        <td class="addi-n">{{ row.impressions|number }}</td>
+                        <td class="addi-n">{{ row.clicks|number }}</td>
+                        <td class="addi-n">{{ row.ctr|number_format(2) }}%</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p class="addi-light">{{ "Nothing counted in this range yet."|t('addi') }}</p>
+    {% endif %}
+{% endmacro %}

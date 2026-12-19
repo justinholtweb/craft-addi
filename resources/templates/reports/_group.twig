@@ -1,0 +1,44 @@
+{% import "addi/reports/_macros" as addi %}
+<div class="addi-report">
+    {{ addi.rangeForm(rangeAction, from, to, true, 30) }}
+    {% if result.variants|length %}
+        <table class="addi-table">
+            <thead>
+                <tr>
+                    <th scope="col">{{ "Variant"|t('addi') }}</th>
+                    <th scope="col" class="addi-n">{{ "Impressions"|t('addi') }}</th>
+                    <th scope="col" class="addi-n">{{ "Clicks"|t('addi') }}</th>
+                    <th scope="col" class="addi-n">{{ "CTR"|t('addi') }}</th>
+                    <th scope="col">{{ "Versus the leader"|t('addi') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in result.variants %}
+                    <tr>
+                        <th scope="row" class="{{ row.adId == result.leaderId ? 'addi-winner' }}">{{ labels[row.adId] ?? ('#' ~ row.adId) }}</th>
+                        <td class="addi-n">{{ row.impressions|number }}</td>
+                        <td class="addi-n">{{ row.clicks|number }}</td>
+                        <td class="addi-n">{{ row.ctr|number_format(2) }}%</td>
+                        <td>
+                            {% if row.adId == result.leaderId %}
+                                {{ "Leading"|t('addi') }}
+                            {% elseif row.z is null %}
+                                —
+                            {% elseif row.significant %}
+                                {{ "Likely behind (z = {z})"|t('addi', { z: row.z }) }}
+                            {% else %}
+                                {{ "Too close to call (z = {z})"|t('addi', { z: row.z }) }}
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% if not result.enough %}
+            <p class="addi-light">{{ "Some variants have fewer than 100 impressions. Wait for more before deciding."|t('addi') }}</p>
+        {% endif %}
+        <p class="addi-light">{{ "A two-proportion z-test of the leader against each variant; |z| ≥ 1.96 is roughly 95% confidence. Repeat views by one visitor are not independent, so read it as a guide."|t('addi') }}</p>
+    {% else %}
+        <p class="addi-light">{{ "This group has no ads."|t('addi') }}</p>
+    {% endif %}
+</div>

@@ -5,6 +5,9 @@ order: 40
 summary: How Addi rotates and counts correctly behind Blitz, Varnish or a CDN, what a slot looks like, impressions, the click redirect, the ledger, and what is never stored.
 ---
 
+> **Craft 6 (beta).** These docs are for Addi 6, the Craft CMS 6 line. Craft 6 is in beta, so use
+> caution before running it in production. Addi 5 is the stable release for Craft 5.
+
 ## The problem
 
 Most ad plugins choose an ad and count an impression while Craft renders the page. That is
@@ -53,10 +56,12 @@ the IAB viewability standard. You can switch this to "as soon as it's drawn". Im
 page go out together in a single request.
 
 The request carries **signed tokens** and nothing else that matters. Each token names one ad, one
-site and one placement, signed with your security key. A changed byte fails verification. An
+site and one placement, signed with your application key (`APP_KEY`; tokens signed by Addi 5
+with `CRAFT_SECURITY_KEY` still verify while that variable is set). A changed byte fails verification. An
 impression token can't be used as a click or for anything else.
 
-The beacon always answers `204`, whatever happened. A beacon that refused robots would teach them
+The beacon always answers `204`, whatever happened, and never sets a cookie: Addi's endpoints
+only start a session for a request that already has one. A beacon that refused robots would teach them
 how to look like people.
 
 The following are not counted:
@@ -87,14 +92,14 @@ are in your site's time zone. Each ad also keeps lifetime totals, which the inde
 booked caps read.
 
 Addi stores no IP addresses and no user agents. The dedupe and rate-limit keys are hashes keyed
-with your security key, held in Craft's cache for the length of the window, and never written to
+with your application key, held in the cache for the length of the window, and never written to
 the database.
 
 **Addi sets no cookies.**
 
 ```sh
-php craft addi/stats/recount        # rebuild lifetime totals and the exhausted flag from the daily rows
-php craft addi/stats/prune --days=365
+php artisan addi:stats:recount         # rebuild lifetime totals and the exhausted flag from the daily rows
+php artisan addi:stats:prune --days=365
 ```
 
 ## Content Security Policy

@@ -2,10 +2,9 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\services;
+namespace JustinHoltWeb\Addi\Services;
 
-use craft\base\Component;
-use justinholtweb\addi\Plugin;
+use JustinHoltWeb\Addi\Plugin;
 
 /**
  * `/ads.txt`.
@@ -15,15 +14,15 @@ use justinholtweb\addi\Plugin;
  * the rest of the settings. If the web server already has a real `ads.txt` it will answer first,
  * and the settings screen says so.
  */
-class AdsTxt extends Component
+class AdsTxt
 {
     /** Google's certification authority ID, the fourth field of every AdSense line. */
-    public const GOOGLE_TAG_ID = 'f08c47fec0942fa0';
+    public const string GOOGLE_TAG_ID = 'f08c47fec0942fa0';
 
     public function content(): string
     {
         $settings = Plugin::getInstance()->getSettings();
-        $lines = preg_split('/\r\n|\r|\n/', trim($settings->adsTxt)) ?: [];
+        $lines = preg_split('/\r\n|\r|\n/', trim((string) $settings->adsTxt)) ?: [];
         $lines = array_map('rtrim', $lines);
 
         $publisher = $settings->getAdsensePublisherId();
@@ -33,20 +32,20 @@ class AdsTxt extends Component
             $present = false;
 
             foreach ($lines as $line) {
-                if (preg_match('/^\s*google\.com\s*,\s*' . preg_quote((string)$pub, '/') . '\s*,/i', $line)) {
+                if (preg_match('/^\s*google\.com\s*,\s*'.preg_quote((string) $pub, '/').'\s*,/i', $line)) {
                     $present = true;
                     break;
                 }
             }
 
-            if (!$present) {
-                $lines[] = 'google.com, ' . $pub . ', DIRECT, ' . self::GOOGLE_TAG_ID;
+            if (! $present) {
+                $lines[] = 'google.com, '.$pub.', DIRECT, '.self::GOOGLE_TAG_ID;
             }
         }
 
-        $lines = array_values(array_filter($lines, static fn(string $line) => $line !== ''));
+        $lines = array_values(array_filter($lines, static fn (string $line) => $line !== ''));
 
-        return $lines ? implode("\n", $lines) . "\n" : '';
+        return $lines ? implode("\n", $lines)."\n" : '';
     }
 
     /**
@@ -54,11 +53,11 @@ class AdsTxt extends Component
      *
      * @return array<int, string> line number (1-based) => line
      */
-    public function problems(string $text): array
+    public function problems(?string $text): array
     {
         $problems = [];
 
-        foreach (preg_split('/\r\n|\r|\n/', $text) ?: [] as $i => $line) {
+        foreach (preg_split('/\r\n|\r|\n/', (string) $text) ?: [] as $i => $line) {
             $line = trim($line);
 
             if ($line === '' || str_starts_with($line, '#')) {
@@ -71,7 +70,7 @@ class AdsTxt extends Component
                 continue;
             }
 
-            if (!preg_match('/^[a-z0-9.\-]+\.[a-z]{2,}\s*,\s*[^,\s]+\s*,\s*(DIRECT|RESELLER)\s*(,\s*[^,\s]+\s*)?$/i', $line)) {
+            if (! preg_match('/^[a-z0-9.\-]+\.[a-z]{2,}\s*,\s*[^,\s]+\s*,\s*(DIRECT|RESELLER)\s*(,\s*[^,\s]+\s*)?$/i', $line)) {
                 $problems[$i + 1] = $line;
             }
         }
@@ -82,8 +81,6 @@ class AdsTxt extends Component
     /** Whether a physical file would shadow the route. */
     public function staticFileExists(): bool
     {
-        $webroot = \Craft::getAlias('@webroot', false);
-
-        return is_string($webroot) && is_file($webroot . DIRECTORY_SEPARATOR . 'ads.txt');
+        return is_file(public_path('ads.txt'));
     }
 }

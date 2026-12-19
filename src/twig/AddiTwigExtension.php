@@ -2,12 +2,11 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\twig;
+namespace JustinHoltWeb\Addi\Twig;
 
-use Craft;
-use justinholtweb\addi\Plugin;
+use Illuminate\Support\HtmlString;
+use Override;
 use Twig\Extension\AbstractExtension;
-use Twig\Markup;
 use Twig\TwigFilter;
 
 /**
@@ -15,10 +14,11 @@ use Twig\TwigFilter;
  *
  * More reliable than the injector's container search, because the template says exactly where
  * the article is. Placements applied here are marked done for the request, so the injector does
- * not place them a second time.
+ * not place them a second time. Blade's `@addiContent($html)` is the same call.
  */
 class AddiTwigExtension extends AbstractExtension
 {
+    #[Override]
     public function getFilters(): array
     {
         return [
@@ -26,15 +26,8 @@ class AddiTwigExtension extends AbstractExtension
         ];
     }
 
-    public function content(mixed $html): Markup
+    public function content(mixed $html): HtmlString
     {
-        $html = (string)$html;
-        $plugin = Plugin::getInstance();
-
-        if ($plugin === null) {
-            return new Markup($html, Craft::$app->charset);
-        }
-
-        return new Markup($plugin->injector->applyToFragment($html), Craft::$app->charset);
+        return app(AddiVariable::class)->content($html);
     }
 }

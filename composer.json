@@ -1,6 +1,6 @@
 {
     "name": "justinholtweb/craft-addi",
-    "description": "Ad management for Craft CMS 5: ads, rotating groups, automatic placements, scheduling, cache-safe impression and click tracking, ads.txt and consent gating.",
+    "description": "Ad management for Craft CMS 6: ads, rotating groups, automatic placements, popups and page peels, scheduling, cache-safe impression and click tracking, geo targeting, AMP, ads.txt and consent gating.",
     "type": "craft-plugin",
     "homepage": "https://justinholt.com/plugins/craft-addi",
     "keywords": [
@@ -16,7 +16,7 @@
         "ads.txt"
     ],
     "license": "proprietary",
-    "minimum-stability": "dev",
+    "minimum-stability": "beta",
     "prefer-stable": true,
     "authors": [
         {
@@ -25,30 +25,40 @@
         }
     ],
     "require": {
-        "php": "^8.2",
-        "craftcms/cms": "^5.3.0"
+        "php": "^8.5",
+        "ext-json": "*",
+        "craftcms/cms": "^6.0.0-beta.1",
+        "maxmind-db/reader": "^1.11",
+        "symfony/html-sanitizer": "^7.0 || ^8.0"
     },
     "require-dev": {
-        "craftcms/ecs": "dev-main",
-        "craftcms/phpstan": "dev-main",
-        "phpstan/phpstan": "^1.12 || ^2.2"
+        "larastan/larastan": "^3.13",
+        "laravel/pint": "^1.22",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.0",
+        "pestphp/pest-plugin-laravel": "^5.0",
+        "phpstan/phpstan": "^2.1"
     },
     "autoload": {
         "psr-4": {
-            "justinholtweb\\addi\\": "src/"
+            "JustinHoltWeb\\Addi\\": "src/"
         }
     },
     "config": {
         "allow-plugins": {
             "craftcms/plugin-installer": true,
-            "yiisoft/yii2-composer": true
+            "pestphp/pest-plugin": true
+        },
+        "platform": {
+            "php": "8.5"
         },
         "sort-packages": true
     },
     "scripts": {
+        "test": "pest",
         "phpstan": "phpstan analyse --memory-limit=1G",
-        "ecs-check": "ecs check --ansi",
-        "ecs-fix": "ecs check --fix --ansi"
+        "check-cs": "pint --test",
+        "fix-cs": "pint"
     },
     "support": {
         "issues": "https://github.com/justinholtweb/craft-addi/issues",
@@ -61,8 +71,17 @@
         "developer": "Justin Holt",
         "developerUrl": "https://justinholt.com",
         "documentationUrl": "https://justinholt.com/plugins/craft-addi/docs",
-        "changelogUrl": "https://raw.githubusercontent.com/justinholtweb/craft-addi/main/CHANGELOG.md",
-        "class": "justinholtweb\\addi\\Plugin",
-        "editions": ["lite", "pro"]
+        "changelogUrl": "https://raw.githubusercontent.com/justinholtweb/craft-addi/6.0.0/CHANGELOG.md",
+        "class": "JustinHoltWeb\\Addi\\Plugin",
+        "editions": [
+            "lite",
+            "pro"
+        ]
+    },
+    "version": "6.0.0-beta.1",
+    "autoload-dev": {
+        "psr-4": {
+            "JustinHoltWeb\\Addi\\Tests\\": "tests/"
+        }
     }
 }

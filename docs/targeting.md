@@ -2,10 +2,13 @@
 title: Targeting
 slug: targeting
 order: 35
-summary: Page, visitor and account rules — and why where each one is decided is what keeps them right behind a page cache.
+summary: Page, visitor and account rules (including country and region) — and why where each one is decided is what keeps them right behind a page cache.
 ---
 
-Rules are set on an ad, under its **Targeting** tab. Placements have page rules and a device rule
+> **Craft 6 (beta).** These docs are for Addi 6, the Craft CMS 6 line. Craft 6 is in beta, so use
+> caution before running it in production. Addi 5 is the stable release for Craft 5.
+
+Rules are set on an ad, in its **Targeting** section. Placements have page rules and a device rule
 of their own. Each group of rules is decided in a different place, and that is what keeps them
 correct when a full-page cache serves the same HTML to everyone.
 
@@ -42,16 +45,22 @@ leaves them to the browser. If an ad's rules don't pass, the slot shows the next
 
 - **Signed in**: anyone, signed-out visitors only, or signed-in users only.
 - **User groups**
-- **Countries**: ISO codes, read from your CDN's country header.
+- **Countries**: ISO 3166-1 codes (`US`, `GB`). Read from your CDN's country header, or from a
+  MaxMind database when the header is missing (`php artisan addi:geo:update`).
+- **Regions**: ISO 3166-2 codes (`US-CA`, `DE-BY`, `GB-ENG`). These need a MaxMind City database,
+  because no common CDN header carries a region.
 
 With **server delivery** these are decided exactly, per visitor, in an endpoint that is never
 cached. With **client delivery** they are decided when the page renders. If your page cache serves
 one copy to signed-in and signed-out visitors alike, that copy carries whichever answer it was
 rendered with. Use server delivery if you rely on account rules.
 
-Checking whether someone is signed in normally opens a PHP session, and the `Set-Cookie` that
-follows stops page caches from storing the page. Addi looks for a session cookie on the request
-first and only asks Craft when there is one. An anonymous visitor never has a session opened.
+A visitor whose country or region can't be found doesn't match a country or region rule.
+
+Checking whether someone is signed in normally starts a session, and the `Set-Cookie` that
+follows stops page caches from storing the page. Addi looks for Craft's session or remember-me
+cookie on the request first and only asks Craft when there is one. An anonymous visitor never has
+a session started.
 
 ## On Lite
 

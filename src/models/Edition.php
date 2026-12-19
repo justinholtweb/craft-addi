@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\models;
+namespace JustinHoltWeb\Addi\Models;
+
+use JustinHoltWeb\Addi\Services\Matcher;
 
 /**
  * What each edition allows.
@@ -17,7 +19,7 @@ namespace justinholtweb\addi\models;
  * (caps, advertisers, their reports) or *optimised* (A/B tests, finer targeting, ad-blocked
  * traffic, network helpers).
  *
- * See docs/plan.md for the downgrade rules; {@see \justinholtweb\addi\services\Matcher} applies
+ * See docs/plan.md for the downgrade rules; {@see Matcher} applies
  * them.
  */
 class Edition
@@ -74,6 +76,42 @@ class Edition
 
     /** Any date range, per-placement breakdown, CSV export, advertiser report links. */
     public static function allowsFullReports(bool $isPro): bool
+    {
+        return $isPro;
+    }
+
+    /** Country and region from a MaxMind database. */
+    public static function allowsGeoDatabase(bool $isPro): bool
+    {
+        return $isPro;
+    }
+
+    /** Scheduled report emails to advertisers. */
+    public static function allowsEmailReports(bool $isPro): bool
+    {
+        return $isPro;
+    }
+
+    /** AMP markup for placements. */
+    public static function allowsAmp(bool $isPro): bool
+    {
+        return $isPro;
+    }
+
+    /** Re-rotating a slot on a timer while it is in view. */
+    public static function allowsRefresh(bool $isPro): bool
+    {
+        return $isPro;
+    }
+
+    /** Popup, layer and page-peel placements. */
+    public static function allowsOverlays(bool $isPro): bool
+    {
+        return $isPro;
+    }
+
+    /** Ad packages sold through Craft Commerce. */
+    public static function allowsCommerce(bool $isPro): bool
     {
         return $isPro;
     }

@@ -1,5 +1,11 @@
 # Addi — plan
 
+> **Craft 6.** This plan was written for Addi 5 on Craft CMS 5, and its design carries over to
+> Addi 6 unchanged: the same decisions, schema, project-config keys, endpoints and runtime. Addi 6
+> is the Craft 6 line (namespace `JustinHoltWeb\Addi`, Laravel-native, Twig and Blade). Craft 6 is
+> in beta, so use caution in production. Selling ad packages through Commerce waits for Commerce
+> for Craft 6. See `UPGRADING.md` for what changed.
+
 Addi is ad management for Craft CMS 5. It is Craft's answer to Advanced Ads, the WordPress plugin
 with 100,000+ installs. It handles ads, groups that rotate them, placements that put them on the
 page, scheduling, tracking, ads.txt and consent. It also covers the part every Craft ad plugin so

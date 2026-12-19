@@ -2,32 +2,54 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\services;
+namespace JustinHoltWeb\Addi\Services;
 
-use Craft;
-use craft\base\Component;
-use craft\db\Query;
-use craft\helpers\Db;
-use craft\helpers\StringHelper;
-use HTMLPurifier;
-use HTMLPurifier_Config;
-use justinholtweb\addi\elements\Ad;
-use justinholtweb\addi\Plugin;
-use justinholtweb\addi\records\Table;
+use CraftCms\Cms\Support\Query;
+use CraftCms\Cms\Support\Str;
+use DateTime;
+use Illuminate\Support\Facades\DB;
+use JustinHoltWeb\Addi\Database\Tables;
+use JustinHoltWeb\Addi\Elements\Ad;
+use JustinHoltWeb\Addi\Plugin;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerAction;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
+
+use function CraftCms\Cms\currentUser;
 
 /**
  * Ads: the handle authority, group membership, purification and the code permission.
  */
-class Ads extends Component
+class Ads
 {
     /**
-     * What `{url}` becomes while HTML Purifier looks at it. Purifier would otherwise rewrite a
+     * What `{url}` becomes while the sanitiser looks at it. A sanitiser would otherwise drop a
      * brace-delimited href; `.invalid` is reserved, so it can never be a real link.
      */
-    public const URL_SENTINEL = 'https://addi.invalid/click';
+    public const string URL_SENTINEL = 'https://addi.invalid/click';
+
+    /** The elements rich content may use — Addi 5's HTML Purifier allowlist, unchanged. */
+    public const array ALLOWED = [
+        'p' => [], 'br' => [], 'strong' => [], 'b' => [], 'em' => [], 'i' => [], 'u' => [], 's' => [],
+        'span' => ['class'], 'div' => ['class'],
+        'a' => ['href', 'title', 'target', 'rel', 'class'],
+        'img' => ['src', 'alt', 'width', 'height', 'class'],
+        'ul' => [], 'ol' => [], 'li' => [], 'small' => [], 'h2' => [], 'h3' => [], 'h4' => [], 'blockquote' => [],
+    ];
+
+    /** Removed with everything inside them, not just unwrapped. */
+    public const array DROPPED = [
+        'script', 'style', 'iframe', 'object', 'embed', 'applet', 'form', 'input', 'button', 'select',
+        'textarea', 'option', 'noscript', 'template', 'svg', 'math', 'link', 'meta', 'base', 'frame',
+        'frameset', 'title', 'head',
+    ];
+
+    public const array ALLOWED_REL = ['noopener', 'noreferrer', 'nofollow', 'sponsored'];
 
     /** @var array<string, Ad[]> */
     private array $groupMemo = [];
+
+    private ?HtmlSanitizer $sanitizer = null;
 
     public function getAdById(int $id): ?Ad
     {
@@ -45,18 +67,15 @@ class Ads extends Component
     }
 
     /**
-     * Asked of an element query, not the table: a trashed ad keeps its row, and its handle is
-     * parked rather than held.
+     * Asked of the table, trashed rows included: a trashed ad's handle is parked
+     * (`handle--trashed-<id>`) rather than held, so it never collides.
      */
     public function handleIsTaken(string $handle, ?int $exceptId = null): bool
     {
-        $query = Ad::find()->handle(Db::escapeParam($handle))->status(null);
-
-        if ($exceptId) {
-            $query->id(['not', $exceptId]);
-        }
-
-        return $query->exists();
+        return DB::table(Tables::ADS)
+            ->where('handle', $handle)
+            ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))
+            ->exists();
     }
 
     public function uniqueHandle(string $handle, ?int $exceptId = null): string
@@ -65,7 +84,7 @@ class Ads extends Component
         $candidate = $handle;
 
         while ($this->handleIsTaken($candidate, $exceptId)) {
-            $candidate = $handle . '-' . $i++;
+            $candidate = $handle.'-'.$i++;
         }
 
         return $candidate;
@@ -75,19 +94,19 @@ class Ads extends Component
      * Whether whoever is saving may add or change script.
      *
      * A signed-in user is held to their permission wherever the save comes from — including a
-     * console script that set an identity. With nobody signed in, a console request is a deploy,
+     * console command that signed somebody in. With nobody signed in, a console run is a deploy,
      * not a person, and is trusted; a web request is refused (no anonymous path should ever reach
      * an ad save, and if one does it must not be able to write script).
      */
     public function currentUserMayWriteCode(): bool
     {
-        $user = Craft::$app->getUser()->getIdentity();
+        $user = currentUser();
 
         if ($user !== null) {
             return $user->can(Plugin::PERMISSION_CODE_ADS);
         }
 
-        return Craft::$app->getRequest()->getIsConsoleRequest();
+        return app()->runningInConsole();
     }
 
     /**
@@ -103,71 +122,93 @@ class Ads extends Component
         }
 
         $html = str_replace(Ad::URL_PLACEHOLDER, self::URL_SENTINEL, $html);
+        $clean = $this->sanitizer()->sanitize($html);
 
-        $config = HTMLPurifier_Config::createDefault();
-        $config->set('Cache.SerializerPath', Craft::$app->getPath()->getTempPath() . DIRECTORY_SEPARATOR . 'addi-purifier');
-        $config->set('HTML.Allowed', 'p,br,strong,b,em,i,u,s,span[class],div[class],a[href|title|target|rel|class],img[src|alt|width|height|class],ul,ol,li,small,h2,h3,h4,blockquote');
-        $config->set('Attr.AllowedFrameTargets', ['_blank']);
-        $config->set('Attr.AllowedRel', ['noopener', 'noreferrer', 'nofollow', 'sponsored']);
-        $config->set('URI.AllowedSchemes', ['http' => true, 'https' => true, 'mailto' => true]);
+        // Values the allowlist can't express: frames are `_blank` or nothing, and `rel` keeps
+        // only the tokens a link to an advertiser needs.
+        $clean = (string) preg_replace_callback('/\starget="([^"]*)"/i', static fn (array $m) => strtolower($m[1]) === '_blank' ? ' target="_blank"' : '', $clean);
+        $clean = (string) preg_replace_callback('/\srel="([^"]*)"/i', static function (array $m): string {
+            $tokens = array_values(array_intersect(preg_split('/\s+/', strtolower(trim($m[1]))) ?: [], self::ALLOWED_REL));
 
-        $path = Craft::$app->getPath()->getTempPath() . DIRECTORY_SEPARATOR . 'addi-purifier';
-
-        if (!is_dir($path)) {
-            @mkdir($path, 0775, true);
-        }
-
-        $clean = (new HTMLPurifier($config))->purify($html);
+            return $tokens === [] ? '' : ' rel="'.implode(' ', $tokens).'"';
+        }, $clean);
 
         return str_replace(self::URL_SENTINEL, Ad::URL_PLACEHOLDER, $clean);
     }
 
+    private function sanitizer(): HtmlSanitizer
+    {
+        if ($this->sanitizer === null) {
+            $config = new HtmlSanitizerConfig()
+                ->defaultAction(HtmlSanitizerAction::Block)
+                ->allowLinkSchemes(['http', 'https', 'mailto'])
+                ->allowRelativeLinks()
+                ->allowMediaSchemes(['http', 'https'])
+                ->allowRelativeMedias()
+                ->withMaxInputLength(-1);
+
+            foreach (self::ALLOWED as $element => $attributes) {
+                $config = $config->allowElement($element, $attributes);
+            }
+
+            foreach (self::DROPPED as $element) {
+                $config = $config->dropElement($element);
+            }
+
+            $this->sanitizer = new HtmlSanitizer($config);
+        }
+
+        return $this->sanitizer;
+    }
+
     // Group membership
-    // -------------------------------------------------------------------------
 
     /** @return array<string, int> groupUid => weight */
     public function getGroupWeightsForAd(int $adId): array
     {
-        return array_map('intval', (new Query())
-            ->select(['weight'])
-            ->from(Table::GROUP_ADS)
-            ->where(['adId' => $adId])
-            ->indexBy('groupUid')
-            ->column());
+        return DB::table(Tables::GROUP_ADS)
+            ->where('adId', $adId)
+            ->pluck('weight', 'groupUid')
+            ->map(fn ($w) => (int) $w)
+            ->all();
     }
 
     /**
      * Sets which groups an ad is in, and its weight in each. A group the ad is newly added to puts
      * it at the end of that group's order.
      *
-     * @param array<string, int> $weights groupUid => weight
+     * @param  array<string, int>  $weights  groupUid => weight
      */
     public function saveGroupWeights(int $adId, array $weights): void
     {
         $existing = $this->getGroupWeightsForAd($adId);
-
         $removed = array_diff(array_keys($existing), array_keys($weights));
+        $now = Query::prepareDateForDb(new DateTime);
 
         if ($removed) {
-            Db::delete(Table::GROUP_ADS, ['adId' => $adId, 'groupUid' => array_values($removed)]);
+            DB::table(Tables::GROUP_ADS)->where('adId', $adId)->whereIn('groupUid', array_values($removed))->delete();
         }
 
         foreach ($weights as $groupUid => $weight) {
             if (array_key_exists($groupUid, $existing)) {
                 if ($existing[$groupUid] !== $weight) {
-                    Db::update(Table::GROUP_ADS, ['weight' => $weight], ['adId' => $adId, 'groupUid' => $groupUid]);
+                    DB::table(Tables::GROUP_ADS)->where('adId', $adId)->where('groupUid', $groupUid)
+                        ->update(['weight' => $weight, 'dateUpdated' => $now]);
                 }
 
                 continue;
             }
 
-            $next = (int)(new Query())->from(Table::GROUP_ADS)->where(['groupUid' => $groupUid])->max('sortOrder') + 1;
+            $next = (int) DB::table(Tables::GROUP_ADS)->where('groupUid', $groupUid)->max('sortOrder') + 1;
 
-            Db::insert(Table::GROUP_ADS, [
+            DB::table(Tables::GROUP_ADS)->insert([
                 'groupUid' => $groupUid,
                 'adId' => $adId,
                 'weight' => $weight,
                 'sortOrder' => $next,
+                'dateCreated' => $now,
+                'dateUpdated' => $now,
+                'uid' => (string) Str::uuid(),
             ]);
         }
 
@@ -177,46 +218,53 @@ class Ads extends Component
     /**
      * Replaces a group's members, in order — the group screen's save.
      *
-     * @param int[] $adIds In display order.
-     * @param array<int, mixed> $weights adId => weight; members without one keep theirs, or take the
-     *                                 ad's default.
+     * @param  array<array-key, mixed>  $adIds  In display order.
+     * @param  array<array-key, mixed>  $weights  adId => weight; members without one keep theirs, or take
+     *                                            the ad's default.
      */
     public function setGroupMembers(string $groupUid, array $adIds, array $weights = []): void
     {
-        $existing = array_map('intval', (new Query())
-            ->select(['weight'])
-            ->from(Table::GROUP_ADS)
-            ->where(['groupUid' => $groupUid])
-            ->indexBy('adId')
-            ->column());
+        $existing = DB::table(Tables::GROUP_ADS)
+            ->where('groupUid', $groupUid)
+            ->pluck('weight', 'adId')
+            ->mapWithKeys(fn ($w, $id) => [(int) $id => (int) $w])
+            ->all();
 
         $adIds = array_values(array_unique(array_filter(array_map('intval', $adIds))));
-        $removed = array_diff(array_map('intval', array_keys($existing)), $adIds);
+        $removed = array_diff(array_keys($existing), $adIds);
+        $now = Query::prepareDateForDb(new DateTime);
 
         if ($removed) {
-            Db::delete(Table::GROUP_ADS, ['groupUid' => $groupUid, 'adId' => array_values($removed)]);
+            DB::table(Tables::GROUP_ADS)->where('groupUid', $groupUid)->whereIn('adId', array_values($removed))->delete();
         }
 
-        $defaults = $adIds ? (new Query())->select(['weight'])->from(Table::ADS)->where(['id' => $adIds])->indexBy('id')->column() : [];
+        $defaults = $adIds
+            ? DB::table(Tables::ADS)->whereIn('id', $adIds)->pluck('weight', 'id')->all()
+            : [];
 
         foreach ($adIds as $order => $adId) {
-            if (!isset($defaults[$adId])) {
+            if (! isset($defaults[$adId])) {
                 continue;
             }
 
             $weight = isset($weights[$adId]) && is_numeric($weights[$adId])
-                ? max(0, min(1000, (int)$weights[$adId]))
-                : ($existing[$adId] ?? (int)$defaults[$adId]);
+                ? max(0, min(1000, (int) $weights[$adId]))
+                : ($existing[$adId] ?? (int) $defaults[$adId]);
 
-            Db::upsert(Table::GROUP_ADS, [
-                'groupUid' => $groupUid,
-                'adId' => $adId,
-                'weight' => $weight,
-                'sortOrder' => $order,
-            ], [
-                'weight' => $weight,
-                'sortOrder' => $order,
-            ]);
+            if (array_key_exists($adId, $existing)) {
+                DB::table(Tables::GROUP_ADS)->where('groupUid', $groupUid)->where('adId', $adId)
+                    ->update(['weight' => $weight, 'sortOrder' => $order, 'dateUpdated' => $now]);
+            } else {
+                DB::table(Tables::GROUP_ADS)->insert([
+                    'groupUid' => $groupUid,
+                    'adId' => $adId,
+                    'weight' => $weight,
+                    'sortOrder' => $order,
+                    'dateCreated' => $now,
+                    'dateUpdated' => $now,
+                    'uid' => (string) Str::uuid(),
+                ]);
+            }
         }
 
         $this->groupMemo = [];
@@ -230,11 +278,12 @@ class Ads extends Component
      */
     public function getGroupAds(string $groupUid): array
     {
-        if (!isset($this->groupMemo[$groupUid])) {
+        if (! isset($this->groupMemo[$groupUid])) {
             $this->groupMemo[$groupUid] = Ad::find()
                 ->group($groupUid)
                 ->status(null)
-                ->orderBy(['addi_group_ads.sortOrder' => SORT_ASC, 'elements.id' => SORT_ASC])
+                ->orderBy('addi_group_ads.sortOrder')
+                ->orderBy('elements.id')
                 ->all();
         }
 
@@ -249,18 +298,21 @@ class Ads extends Component
     /** Membership rows whose group no longer exists in project config. */
     public function deleteOrphanedMemberships(): int
     {
-        $uids = array_map(static fn($g) => $g->uid, Plugin::getInstance()->groups->getAllGroups());
+        $uids = array_map(static fn ($g) => (string) $g->uid, app(Groups::class)->getAllGroups());
 
-        return Db::delete(Table::GROUP_ADS, $uids ? ['not in', 'groupUid', $uids] : '');
+        return DB::table(Tables::GROUP_ADS)
+            ->when($uids !== [], fn ($q) => $q->whereNotIn('groupUid', $uids))
+            ->delete();
     }
 
     public function newHandleFor(string $title): string
     {
-        $handle = strtolower(StringHelper::toKebabCase(StringHelper::toAscii($title)));
+        $handle = Str::slug(Str::ascii($title));
         $handle = preg_replace('/[^a-z0-9\-]/', '', $handle) ?: 'ad';
+        $handle = trim((string) preg_replace('/-+/', '-', $handle), '-') ?: 'ad';
 
-        if (!preg_match('/^[a-z]/', $handle)) {
-            $handle = 'ad-' . $handle;
+        if (! preg_match('/^[a-z]/', $handle)) {
+            $handle = 'ad-'.$handle;
         }
 
         return $this->uniqueHandle($handle);

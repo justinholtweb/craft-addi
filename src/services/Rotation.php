@@ -2,10 +2,9 @@
 
 declare(strict_types=1);
 
-namespace justinholtweb\addi\services;
+namespace JustinHoltWeb\Addi\Services;
 
-use craft\base\Component;
-use justinholtweb\addi\models\Group;
+use JustinHoltWeb\Addi\Models\Group;
 
 /**
  * How a group chooses — on the server.
@@ -15,14 +14,15 @@ use justinholtweb\addi\models\Group;
  * word on consent and visitor rules: it walks the order and takes the first candidates it may
  * show, so a visitor who has not consented gets the next ad down rather than a hole.
  */
-class Rotation extends Component
+class Rotation
 {
     /**
      * Candidates in the order they should be tried.
      *
      * @template T of array{weight: int}
-     * @param T[] $candidates
-     * @param callable(): float|null $random A source in [0, 1); injectable for tests.
+     *
+     * @param  T[]  $candidates
+     * @param  callable(): float|null  $random  A source in [0, 1); injectable for tests.
      * @return T[]
      */
     public function order(array $candidates, string $mode, ?callable $random = null): array
@@ -31,13 +31,13 @@ class Rotation extends Component
             return array_values($candidates);
         }
 
-        $random ??= static fn(): float => mt_rand() / (mt_getrandmax() + 1);
+        $random ??= static fn (): float => mt_rand() / (mt_getrandmax() + 1);
 
         $pool = array_values($candidates);
         $ordered = [];
 
         while ($pool) {
-            $total = array_sum(array_map(static fn($c) => max(0, (int)$c['weight']), $pool));
+            $total = array_sum(array_map(static fn ($c) => max(0, (int) $c['weight']), $pool));
 
             if ($total <= 0) {
                 // Only zero weights left: they never win a draw, so keep their order at the end.
@@ -49,7 +49,7 @@ class Rotation extends Component
             $index = 0;
 
             foreach ($pool as $i => $candidate) {
-                $roll -= max(0, (int)$candidate['weight']);
+                $roll -= max(0, (int) $candidate['weight']);
 
                 if ($roll < 0) {
                     $index = $i;

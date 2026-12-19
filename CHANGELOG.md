@@ -40,7 +40,7 @@
   bought ads from Addi 5 are kept, bought ads keep serving, and selling returns in a 6.x release
   once Commerce for Craft 6 is available.
 
-## 5.0.0 - Unreleased
+## 5.0.0 - 2026-12-19
 
 ### Added
 

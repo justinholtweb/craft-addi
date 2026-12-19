@@ -63,6 +63,9 @@ class Install extends Migration
             'orderId' => $this->integer(),
             'lineItemId' => $this->integer(),
             'awaitingCreative' => $this->boolean()->notNull()->defaultValue(false),
+            // Set the first time a bought ad is enabled with its image. After that the buyer's
+            // upload link is closed for good, whatever the ad's status.
+            'approvedAt' => $this->dateTime(),
             'dateCreated' => $this->dateTime()->notNull(),
             'dateUpdated' => $this->dateTime()->notNull(),
             'uid' => $this->uid(),

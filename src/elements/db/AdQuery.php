@@ -91,6 +91,7 @@ class AdQuery extends ElementQuery
             'addi_ads.orderId',
             'addi_ads.lineItemId',
             'addi_ads.awaitingCreative',
+            'addi_ads.approvedAt',
         ]);
 
         if ($this->handle !== null) {

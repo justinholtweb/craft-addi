@@ -441,7 +441,7 @@
             {% if currentUser.can('addi:viewReports') %}
                 <p><a href="{{ url('addi/reports/ads/' ~ ad.id) }}">{{ "View report"|t('addi') }}</a></p>
             {% endif %}
-            {% if ad.orderId and not ad.enabled and currentUser.can('addi:manageAdvertisers') %}
+            {% if ad.orderId and ad.approvedAt is null and currentUser.can('addi:manageAdvertisers') %}
                 <p>
                     <button type="button" class="btn small" data-addi-action="addi/ads/resend-upload-link"
                         data-addi-params="{{ { adId: ad.id }|json_encode }}">{{ "Email the buyer’s upload link again"|t('addi') }}</button>

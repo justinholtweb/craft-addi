@@ -611,6 +611,18 @@ check('approving a bought ad starts its booking now', function() use ($bought) {
         && abs($fresh->endDate->getTimestamp() - $fresh->startDate->getTimestamp() - 30 * 86400) < 5
         && $fresh->getStatus() === Ad::STATUS_LIVE;
 });
+check('disabling an approved ad does not reopen the upload link', function() use ($plugin, $bought) {
+    $fresh = Ad::find()->id($bought->id)->status(null)->one();
+    $fresh->enabled = false;
+    Craft::$app->getElements()->saveElement($fresh);
+    $fresh = Ad::find()->id($bought->id)->status(null)->one();
+    $file = pngFile(300, 250);
+    $errors = $plugin->shop->attachCreative($fresh, $file, 'sneaky.png', 'x');
+    @unlink($file);
+    $after = Ad::find()->id($bought->id)->status(null)->one();
+
+    return $fresh->approvedAt !== null && !$plugin->shop->acceptsCreative($fresh) && $errors !== [] && !$after->enabled;
+});
 check('an approved ad no longer takes uploads', function() use ($plugin, $bought) {
     return !$plugin->shop->acceptsCreative(Ad::find()->id($bought->id)->status(null)->one());
 });

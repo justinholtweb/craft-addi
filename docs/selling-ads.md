@@ -114,12 +114,14 @@ The buyer can replace the image as often as they like until the ad is approved. 
 deletes the previous image only if Addi stored it for this ad from an earlier upload. An image you
 chose for the ad from your asset library is never deleted.
 
-After approval the link still shows the current image, but takes no new one.
+After approval the link still shows the current image, but takes no new one, for good. Addi
+records the moment a bought ad is first enabled with its image; disabling the ad later (to pause
+or pull it) does not reopen the link, and a buyer's upload can never switch an ad back on.
 
 The link is signed with the advertiser's report key. **Rotate link** on the advertiser's page ends
 it, along with their report link. To send the buyer a fresh link (after rotating, or when the
 first email went astray), use **Email the buyer's upload link again** in the sidebar of the ad's
-edit screen. It shows while the ad is still disabled.
+edit screen. It shows until the ad is first approved.
 
 You can also skip the buyer: choose an image on the ad's edit screen yourself. That ends the wait
 for an upload exactly as the buyer's own upload would, and the booking starts when you enable the

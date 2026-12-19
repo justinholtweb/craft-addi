@@ -92,6 +92,9 @@ class Ad extends Element
     /** A bought image ad whose buyer has not uploaded the creative yet. Never serves. */
     public bool $awaitingCreative = false;
 
+    /** When a bought ad was first approved (enabled with its image). Never cleared. */
+    public ?DateTime $approvedAt = null;
+
     /** Raw JSON off the query, decoded on demand. */
     public ?string $settingsJson = null;
     public ?string $targetingJson = null;
@@ -200,7 +203,7 @@ class Ad extends Element
 
     public function datetimeAttributes(): array
     {
-        return array_merge(parent::datetimeAttributes(), ['startDate', 'endDate']);
+        return array_merge(parent::datetimeAttributes(), ['startDate', 'endDate', 'approvedAt']);
     }
 
     // Configuration
@@ -541,6 +544,12 @@ class Ad extends Element
             $this->awaitingCreative = false;
         }
 
+        // Approval is recorded once and kept: disabling the ad later is a takedown, not a
+        // return to "waiting for the buyer".
+        if ($this->orderId && $this->enabled && !$this->awaitingCreative && $this->approvedAt === null) {
+            $this->approvedAt = new DateTime();
+        }
+
         // A bought ad with no start date starts its booking when an admin approves it.
         if ($this->packageId) {
             Plugin::getInstance()->shop->startOnApproval($this);
@@ -579,6 +588,7 @@ class Ad extends Element
             $record->orderId = $this->orderId;
             $record->lineItemId = $this->lineItemId;
             $record->awaitingCreative = $this->awaitingCreative;
+            $record->approvedAt = $this->approvedAt ? Db::prepareDateForDb($this->approvedAt) : null;
             // A cap raised past the current totals puts an exhausted campaign back on.
             $record->exhausted = $this->exhausted = Plugin::getInstance()->stats->capsReached($this);
             $record->save(false);

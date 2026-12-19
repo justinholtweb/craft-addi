@@ -182,12 +182,13 @@ class Shop extends Component
     }
 
     /**
-     * Whether the buyer may still change the creative: until an admin approves it (enables the
-     * ad). Afterwards a change has to go through the site.
+     * Whether the buyer may still change the creative: only until the ad is first approved.
+     * Keyed on {@see Ad::$approvedAt}, never on the current status, so an admin who later
+     * disables the ad has taken it down; it does not reopen the upload link.
      */
     public function acceptsCreative(Ad $ad): bool
     {
-        return $ad->awaitingCreative || !$ad->enabled;
+        return (bool)$ad->orderId && $ad->approvedAt === null;
     }
 
     /**
@@ -241,6 +242,10 @@ class Shop extends Component
         $plugin = Plugin::getInstance();
         $settings = $plugin->getSettings();
         $package = $ad->packageId ? AdPackage::find()->id($ad->packageId)->status(null)->one() : null;
+
+        if (!$this->acceptsCreative($ad)) {
+            return [Craft::t('addi', 'This ad is already approved. To change it, please contact us.')];
+        }
 
         if ($errors = $this->creativeErrors($tempPath, $filename, $package)) {
             return $errors;

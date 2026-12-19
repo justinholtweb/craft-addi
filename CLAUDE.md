@@ -161,6 +161,11 @@ rotation falls through to house ads. Unknown is not "no": a slot waits 2.5 secon
 - **A harness `composer update` can leave a pending migration** (Commerce's, Craft's). Craft then
   answers every front-end and CP request with a 503, and every HTTP check fails at once. Run
   `php craft migrate/all` in the harness before reading anything into the failures.
+- **"Approved" is a moment, not a status.** The buyer's upload link first keyed on
+  `!enabled`, so an admin disabling a live bought ad to pull it reopened the link, and an
+  auto-approve package's upload switched it back on (found in security review). Now
+  `addi_ads.approvedAt` is set once, the first time a bought ad is enabled with its image, and
+  `Shop::acceptsCreative()` checks only that.
 - **The composer security-advisory block applies in the plugin directory.** Update only the
   packages you name (`composer update maxmind-db/reader`), never with `-W`, or the resolver tries
   to move blocked packages and refuses.
@@ -176,7 +181,7 @@ docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tes
 docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/_edition.php pro   # or lite
 docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/screens.php   # 47 Pro / 37 Lite
 docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/security.php  # 35
-docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/pro.php       # 62
+docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/pro.php       # 63
 docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/_demo.php up  # a browser fixture at /addi-demo; `down` removes it
 ```
 

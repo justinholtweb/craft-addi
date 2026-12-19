@@ -34,6 +34,7 @@ use craft\db\ActiveRecord;
  * @property int|null $orderId
  * @property int|null $lineItemId
  * @property bool $awaitingCreative
+ * @property string|null $approvedAt
  */
 class AdRecord extends ActiveRecord
 {

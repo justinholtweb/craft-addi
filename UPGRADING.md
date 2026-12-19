@@ -44,7 +44,7 @@ Follow Craft's [Craft 6 upgrade guide](https://craftcms.com/docs/6.x/upgrade.htm
 Addi 6 in the same step:
 
 ```bash
-composer require "craftcms/cms:^6.0@beta" "justinholtweb/craft-addi:^6.0.0-beta.1" -W
+composer require "craftcms/cms:^6.0@beta" "justinholtweb/craft-addi:^6.0.0-beta.2" -W
 php artisan craft:up
 ```
 
@@ -140,7 +140,7 @@ The permission "Manage advertisers and ad packages (Pro)" is now labelled "Manag
 ### Commerce ad packages
 
 Addi 5 Pro sells ad packages as Commerce purchasables. There is no Commerce for Craft 6 yet, so
-**6.0.0-beta.1 doesn't sell ad packages**:
+**The Craft 6 beta doesn’t sell ad packages**:
 
 - There's no Packages screen, packages aren't purchasable, and no creative upload links are sent.
 - Packages and bought ads are kept untouched: the `addi_packages` table, and each bought ad's

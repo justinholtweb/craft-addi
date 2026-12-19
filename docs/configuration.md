@@ -92,7 +92,7 @@ monthly period has ended. The scheduler needs `* * * * * php artisan schedule:ru
 it, run `php artisan addi:reports:send` from cron yourself.
 
 The Addi 5 settings for selling ad packages (creative volume, folder, upload size, who to notify)
-are kept in project config but have no effect in 6.0.0-beta.1: selling needs Commerce for Craft 6,
+are kept in project config but have no effect in this beta: selling needs Commerce for Craft 6,
 which isn't available yet.
 
 ## Control panel

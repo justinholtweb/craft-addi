@@ -10,7 +10,7 @@ Ad management for **Craft CMS 6**:
 - ads.txt,
 - consent.
 
-> **Craft 6 is in beta, and so is this release.** Addi 6.0.0-beta.1 is the Craft 6 line of Addi.
+> **Craft 6 is in beta, and so is this release.** Addi 6.0.0-beta.2 is the Craft 6 line of Addi.
 > Craft CMS 6 is still in beta, so use caution before running either in production, and test on a
 > copy of your site first. Addi 5 (on `main`) is the stable release for Craft 5.
 
@@ -47,7 +47,7 @@ Commerce for Craft 6 yet. See [Ad packages and Commerce](#ad-packages-and-commer
 ## Installation
 
 ```sh
-composer require justinholtweb/craft-addi:^6.0.0-beta.1
+composer require justinholtweb/craft-addi:^6.0.0-beta.2
 php artisan craft:plugin:install addi
 ```
 

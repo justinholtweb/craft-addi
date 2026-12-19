@@ -1,5 +1,11 @@
 # Release Notes for Addi
 
+## 6.0.0-beta.2 - 2026-12-19
+
+### Changed
+
+- The developer in `composer.json` is now Justinholt.com Incorporated, matching the Plugin Store organization.
+
 ## 6.0.0-beta.1 - 2026-12-19
 
 > {warning} Addi 6 is for **Craft CMS 6**, which is in beta. Use caution before running it in

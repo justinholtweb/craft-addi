@@ -18,7 +18,7 @@ summary: Requirements, installing, the two editions, and what happens to Pro fea
 Search for **Addi** in the Plugin Store and install it. Or use the command line:
 
 ```sh
-composer require justinholtweb/craft-addi:^6.0.0-beta.1
+composer require justinholtweb/craft-addi:^6.0.0-beta.2
 php artisan craft:plugin:install addi
 ```
 
@@ -101,5 +101,5 @@ All of it comes back as it was when Pro returns.
 ## Selling ads
 
 Addi 5 Pro sells ad packages through Craft Commerce. There is no Commerce for Craft 6 yet, so
-Addi 6.0.0-beta.1 doesn't sell. Packages and bought ads from Addi 5 are kept and keep serving;
+Addi 6 doesn’t sell yet. Packages and bought ads from Addi 5 are kept and keep serving;
 selling returns in a 6.x release once Commerce for Craft 6 is available.

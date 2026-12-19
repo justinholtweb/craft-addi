@@ -68,7 +68,7 @@
     "extra": {
         "name": "Addi",
         "handle": "addi",
-        "developer": "Justin Holt",
+        "developer": "Justinholt.com Incorporated",
         "developerUrl": "https://justinholt.com",
         "documentationUrl": "https://justinholt.com/plugins/craft-addi/docs",
         "changelogUrl": "https://raw.githubusercontent.com/justinholtweb/craft-addi/6.0.0/CHANGELOG.md",
@@ -78,7 +78,7 @@
             "pro"
         ]
     },
-    "version": "6.0.0-beta.1",
+    "version": "6.0.0-beta.2",
     "autoload-dev": {
         "psr-4": {
             "JustinHoltWeb\\Addi\\Tests\\": "tests/"

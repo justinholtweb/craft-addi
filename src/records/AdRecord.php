@@ -30,6 +30,10 @@ use craft\db\ActiveRecord;
  * @property bool $exhausted
  * @property int|null $advertiserId
  * @property string|null $notes
+ * @property int|null $packageId
+ * @property int|null $orderId
+ * @property int|null $lineItemId
+ * @property bool $awaitingCreative
  */
 class AdRecord extends ActiveRecord
 {

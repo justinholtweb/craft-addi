@@ -12,7 +12,7 @@
  * - Server delivery and advertiser reports refuse anything unsigned.
  * - An editor without the code-ad permission cannot write script through the CP — not by creating
  *   a code ad, not by editing its code, and not by editing the link that is written into it.
- * - Template conventions: no inline styles in CP templates, no nested forms, no getElementById in
+ * - Template conventions: no inline styles in CP templates (emails need them and are exempt), no nested forms, no getElementById in
  *   the (namespaced) settings screen.
  *
  * Every refusal is paired with a control that must succeed, so a dead session cannot make a
@@ -317,7 +317,7 @@ $templates = dirname(__DIR__, 2) . '/src/templates';
 
 check('no inline style attribute in any CP template', function() use ($templates) {
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($templates)) as $file) {
-        if ($file->getExtension() === 'twig' && !str_contains($file->getPathname(), '/_frontend/') && preg_match('/\sstyle="/', file_get_contents($file->getPathname()))) {
+        if ($file->getExtension() === 'twig' && !str_contains($file->getPathname(), '/_frontend/') && !str_contains($file->getPathname(), '/_emails/') && preg_match('/\sstyle="/', file_get_contents($file->getPathname()))) {
             return $file->getFilename();
         }
     }

@@ -24,4 +24,10 @@
 - Consent gating per ad. The source can be Toss, IAB TCF v2, a banner cookie, your own script or none. Visitors without consent see house ads instead of an empty slot.
 - CSP-friendly front end: an external runtime carrying the page's nonce, JSON configuration, and no inline styles.
 - Lazy loading and ad-blocker detection (Pro).
+- Popup, slide-in layer and page-peel placements (Pro). Popups and layers open on load, after a delay, at a scroll depth or on exit intent. Nothing is chosen or counted until one opens, and each visitor sees one at most once per *N* hours (kept in their browser).
+- Timed refresh (Pro): a placement can show a new ad every 30 to 3,600 seconds while it is at least half in view and the tab is showing, with an optional limit per page view. Ad Manager refreshes through GPT. AdSense is never refreshed.
+- Country and region from a MaxMind database (Pro), when the CDN header is missing. New region rule (ISO 3166-2, `US-CA`). `addi/geo/update` downloads the database and `addi/geo/lookup` checks it. Addresses are looked up in memory and never stored.
+- Emailed advertiser reports (Pro), weekly or monthly, through `addi/reports/send`. Each period is sent once. An advertiser's page can also email the last 30 days on demand.
+- AMP (Pro): `craft.addi.ampPlacement()`, `craft.addi.ampGroup()` and `craft.addi.ampHead()` print `amp-img` and `amp-ad` markup, drawn at render and counted by `amp-analytics`. Automatic placements leave AMP pages alone.
+- Ad packages sold through Craft Commerce (Pro). A completed order books a disabled image ad for the buyer, emails them a private upload link, and waits for an admin to approve the image unless the package starts without review.
 - `addi/stats/recount` and `addi/stats/prune` console commands.

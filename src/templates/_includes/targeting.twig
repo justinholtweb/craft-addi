@@ -197,15 +197,25 @@
 
         {{ forms.textField({
             label: "Countries"|t('addi'),
-            instructions: "Comma-separated ISO codes, like `US, CA`, read from the CDN’s country header (see settings)."|t('addi'),
+            instructions: "Comma-separated ISO codes, like `US, CA`, from the CDN’s country header or the geo database (see settings)."|t('addi'),
             id: 'targeting-countries',
             name: 'targeting[countries]',
             value: targeting.countries|join(', '),
             class: 'code',
             errors: errorsOf ? errorsOf.getErrors('targeting.countries') : [],
         }) }}
+
+        {{ forms.textField({
+            label: "Regions"|t('addi'),
+            instructions: "Comma-separated ISO 3166-2 codes, like `US-CA, DE-BY`. Needs a City database (see settings)."|t('addi'),
+            id: 'targeting-regions',
+            name: 'targeting[regions]',
+            value: targeting.regions|join(', '),
+            class: 'code',
+            errors: errorsOf ? errorsOf.getErrors('targeting.regions') : [],
+        }) }}
     {% else %}
-        <p class="light">{{ "Referrer, language, day and time, frequency caps, query strings, signed-in state, user groups and country are part of Addi Pro."|t('addi') }} <span class="addi-pro-badge">PRO</span></p>
+        <p class="light">{{ "Referrer, language, day and time, frequency caps, query strings, signed-in state, user groups, country and region are part of Addi Pro."|t('addi') }} <span class="addi-pro-badge">PRO</span></p>
         {% if targeting.usesProConditions() %}
             <p class="warning with-icon">{{ "Pro conditions were set while Pro was active. They are kept, and the item does not serve on Lite rather than ignore them."|t('addi') }}</p>
         {% endif %}

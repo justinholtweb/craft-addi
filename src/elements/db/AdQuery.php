@@ -87,6 +87,10 @@ class AdQuery extends ElementQuery
             'addi_ads.totalImpressions',
             'addi_ads.totalClicks',
             'addi_ads.notes',
+            'addi_ads.packageId',
+            'addi_ads.orderId',
+            'addi_ads.lineItemId',
+            'addi_ads.awaitingCreative',
         ]);
 
         if ($this->handle !== null) {

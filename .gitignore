@@ -9,3 +9,6 @@ Thumbs.db
 # Test scratch
 tests/integration/.teardown-*
 tests/integration/.sweep-*
+
+# Browser-test logs
+.playwright-mcp/

@@ -25,6 +25,8 @@ class Install extends Migration
             'email' => $this->string(),
             'notes' => $this->text(),
             'reportKey' => $this->char(32)->notNull(),
+            'reportFrequency' => $this->string(16)->notNull()->defaultValue('never'),
+            'lastReportedThrough' => $this->date(),
             'dateCreated' => $this->dateTime()->notNull(),
             'dateUpdated' => $this->dateTime()->notNull(),
             'uid' => $this->uid(),
@@ -56,14 +58,37 @@ class Install extends Migration
             'totalImpressions' => $this->bigInteger()->unsigned()->notNull()->defaultValue(0),
             'totalClicks' => $this->bigInteger()->unsigned()->notNull()->defaultValue(0),
             'notes' => $this->text(),
+            // Pro + Commerce. Plain integers, not foreign keys: Commerce may be uninstalled.
+            'packageId' => $this->integer(),
+            'orderId' => $this->integer(),
+            'lineItemId' => $this->integer(),
+            'awaitingCreative' => $this->boolean()->notNull()->defaultValue(false),
             'dateCreated' => $this->dateTime()->notNull(),
             'dateUpdated' => $this->dateTime()->notNull(),
             'uid' => $this->uid(),
             'PRIMARY KEY([[id]])',
         ]);
 
+        $this->createTable(Table::PACKAGES, [
+            'id' => $this->integer()->notNull(),
+            'groupUid' => $this->char(36),
+            'groupWeight' => $this->integer()->notNull()->defaultValue(10),
+            'maxImpressions' => $this->integer()->unsigned(),
+            'maxClicks' => $this->integer()->unsigned(),
+            'durationDays' => $this->integer()->unsigned(),
+            'creativeWidth' => $this->integer()->unsigned(),
+            'creativeHeight' => $this->integer()->unsigned(),
+            'autoApprove' => $this->boolean()->notNull()->defaultValue(false),
+            'dateCreated' => $this->dateTime()->notNull(),
+            'dateUpdated' => $this->dateTime()->notNull(),
+            'uid' => $this->uid(),
+            'PRIMARY KEY([[id]])',
+        ]);
+        $this->addForeignKey(null, Table::PACKAGES, ['id'], CraftTable::ELEMENTS, ['id'], 'CASCADE');
+
         $this->createIndex(null, Table::ADS, ['handle']);
         $this->createIndex(null, Table::ADS, ['type']);
+        $this->createIndex(null, Table::ADS, ['lineItemId']);
         $this->createIndex(null, Table::ADS, ['startDate', 'endDate']);
         $this->addForeignKey(null, Table::ADS, ['id'], CraftTable::ELEMENTS, ['id'], 'CASCADE');
         $this->addForeignKey(null, Table::ADS, ['assetId'], CraftTable::ASSETS, ['id'], 'SET NULL');
@@ -106,6 +131,7 @@ class Install extends Migration
         $this->dropTableIfExists(Table::STATS);
         $this->dropTableIfExists(Table::GROUP_ADS);
         $this->dropTableIfExists(Table::ADS);
+        $this->dropTableIfExists(Table::PACKAGES);
         $this->dropTableIfExists(Table::ADVERTISERS);
 
         return true;

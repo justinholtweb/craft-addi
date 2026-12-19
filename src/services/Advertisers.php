@@ -28,6 +28,13 @@ class Advertisers extends Component
             ->all());
     }
 
+    public function getAdvertiserByEmail(string $email): ?Advertiser
+    {
+        $row = (new Query())->from(Table::ADVERTISERS)->where(['email' => $email])->orderBy(['id' => SORT_ASC])->one();
+
+        return $row ? new Advertiser($row) : null;
+    }
+
     public function getAdvertiserById(int $id): ?Advertiser
     {
         $row = (new Query())->from(Table::ADVERTISERS)->where(['id' => $id])->one();
@@ -45,6 +52,7 @@ class Advertisers extends Component
             'name' => $advertiser->name,
             'email' => $advertiser->email ?: null,
             'notes' => $advertiser->notes ?: null,
+            'reportFrequency' => $advertiser->reportFrequency,
         ];
 
         if ($advertiser->id) {

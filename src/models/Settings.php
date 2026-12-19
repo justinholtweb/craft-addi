@@ -115,6 +115,30 @@ class Settings extends Model
     /** The request header a CDN puts the visitor's country in. */
     public string $countryHeader = 'CF-IPCountry';
 
+    /** A MaxMind `.mmdb` file. Blank uses `@storage/addi/GeoLite2-City.mmdb` when it exists. Env-aware. */
+    public string $geoDatabasePath = '';
+
+    /** For `addi/geo/update`. Env-aware. */
+    public string $maxmindAccountId = '';
+
+    /** For `addi/geo/update`. Env-aware. */
+    public string $maxmindLicenseKey = '';
+
+    /** Where advertiser report emails come from; blank uses the system email settings. */
+    public string $reportFromName = '';
+
+    /** Who hears about purchased ads awaiting approval. Comma-separated; blank for nobody. */
+    public string $orderNotifyEmails = '';
+
+    /** The volume buyers' creatives are uploaded to (its UID). */
+    public ?string $creativeVolumeUid = null;
+
+    /** Subfolder of that volume for creatives. */
+    public string $creativeFolder = 'addi-creatives';
+
+    /** Largest creative upload, in kilobytes. */
+    public int $creativeMaxKb = 1024;
+
     /** `ca-pub-…`. Used by AdSense ads and the ads.txt line. Env-aware. */
     public string $adsensePublisherId = '';
 
@@ -141,7 +165,7 @@ class Settings extends Model
         }
 
         // An emptied number field posts '' — a TypeError on a typed int.
-        foreach (['clickDedupeSeconds', 'impressionDedupeSeconds', 'rateLimit', 'retentionDays', 'lazyMargin'] as $key) {
+        foreach (['clickDedupeSeconds', 'impressionDedupeSeconds', 'rateLimit', 'retentionDays', 'lazyMargin', 'creativeMaxKb'] as $key) {
             if (array_key_exists($key, (array)$values) && !is_numeric($values[$key])) {
                 unset($values[$key]);
             }
@@ -167,6 +191,10 @@ class Settings extends Model
             [['adLabel', 'consentCookieValue'], 'string', 'max' => 255],
             [['adsensePublisherId'], 'validatePublisherId'],
             [['adsTxt'], 'string', 'max' => 65535],
+            [['creativeMaxKb'], 'integer', 'min' => 16, 'max' => 20480],
+            [['creativeFolder'], 'match', 'pattern' => '/^[\w\-\/]*$/'],
+            [['reportFromName'], 'string', 'max' => 255],
+            [['orderNotifyEmails'], 'validateEmails'],
             [['adsTxt'], 'validateAdsTxt'],
         ];
     }
@@ -186,6 +214,21 @@ class Settings extends Model
         if (str_contains($this->adsTxt, '<')) {
             $this->addError('adsTxt', Craft::t('addi', 'ads.txt is plain text; it cannot contain “<”.'));
         }
+    }
+
+    public function validateEmails(): void
+    {
+        foreach ($this->getOrderNotifyEmails() as $email) {
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $this->addError('orderNotifyEmails', Craft::t('addi', '“{email}” is not an email address.', ['email' => $email]));
+            }
+        }
+    }
+
+    /** @return string[] */
+    public function getOrderNotifyEmails(): array
+    {
+        return Targeting::lines(self::env($this->orderNotifyEmails));
     }
 
     public function getAdsensePublisherId(): string

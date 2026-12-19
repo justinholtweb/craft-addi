@@ -25,13 +25,17 @@ use justinholtweb\addi\models\Settings;
 use justinholtweb\addi\services\Ads;
 use justinholtweb\addi\services\AdsTxt;
 use justinholtweb\addi\services\Advertisers;
+use justinholtweb\addi\services\Amp;
 use justinholtweb\addi\services\Consent;
+use justinholtweb\addi\services\Geo;
 use justinholtweb\addi\services\Groups;
 use justinholtweb\addi\services\Injector;
 use justinholtweb\addi\services\Matcher;
 use justinholtweb\addi\services\Placements;
 use justinholtweb\addi\services\Renderer;
+use justinholtweb\addi\services\Reports;
 use justinholtweb\addi\services\Rotation;
+use justinholtweb\addi\services\Shop;
 use justinholtweb\addi\services\Stats;
 use justinholtweb\addi\services\Tokens;
 use justinholtweb\addi\services\Visitors;
@@ -62,6 +66,10 @@ use yii\base\Event;
  * @property-read Consent $consent
  * @property-read AdsTxt $adsTxt
  * @property-read Advertisers $advertisers
+ * @property-read Geo $geo
+ * @property-read Amp $amp
+ * @property-read Reports $reports
+ * @property-read Shop $shop
  * @property-read Settings $settings
  *
  * @method Settings getSettings()
@@ -107,6 +115,10 @@ class Plugin extends BasePlugin
                 'consent' => Consent::class,
                 'adsTxt' => AdsTxt::class,
                 'advertisers' => Advertisers::class,
+                'geo' => Geo::class,
+                'amp' => Amp::class,
+                'reports' => Reports::class,
+                'shop' => Shop::class,
             ],
         ];
     }
@@ -160,6 +172,10 @@ class Plugin extends BasePlugin
 
         if ($this->isPro() && $user->checkPermission(self::PERMISSION_MANAGE_ADVERTISERS)) {
             $subnav['advertisers'] = ['label' => Craft::t('addi', 'Advertisers'), 'url' => 'addi/advertisers'];
+
+            if ($this->shop->isActive()) {
+                $subnav['packages'] = ['label' => Craft::t('addi', 'Packages'), 'url' => 'addi/packages'];
+            }
         }
 
         if ($user->getIsAdmin()) {
@@ -185,6 +201,12 @@ class Plugin extends BasePlugin
             'adsTxtProblems' => $this->adsTxt->problems($this->getSettings()->adsTxt),
             'adsTxtShadowed' => $this->adsTxt->staticFileExists(),
             'tossActive' => $this->consent->tossIsActive(),
+            'geoStatus' => $this->isPro() ? $this->geo->status() : ['ok' => false, 'error' => null],
+            'commerceInstalled' => self::commerceInstalled(),
+            'volumeOptions' => ['' => Craft::t('addi', 'Choose a volume…')] + array_column(array_map(
+                static fn($v) => ['uid' => $v->uid, 'name' => $v->name],
+                Craft::$app->getVolumes()->getAllVolumes(),
+            ), 'name', 'uid'),
         ]);
     }
 
@@ -223,6 +245,15 @@ class Plugin extends BasePlugin
     {
         Event::on(Elements::class, Elements::EVENT_REGISTER_ELEMENT_TYPES, static function(RegisterComponentTypesEvent $event) {
             $event->types[] = Ad::class;
+
+            if (self::commerceInstalled()) {
+                $event->types[] = commerce\AdPackage::class;
+            }
+        });
+
+        // Named by string: Commerce may not be installed, and Event::on never loads the class.
+        Event::on('craft\commerce\services\Purchasables', 'registerPurchasableElementTypes', static function(RegisterComponentTypesEvent $event) {
+            $event->types[] = commerce\AdPackage::class;
         });
     }
 
@@ -246,6 +277,9 @@ class Plugin extends BasePlugin
                 'addi/advertisers' => 'addi/advertisers/index',
                 'addi/advertisers/new' => 'addi/advertisers/edit',
                 'addi/advertisers/<advertiserId:\d+>' => 'addi/advertisers/edit',
+                'addi/packages' => 'addi/packages/index',
+                'addi/packages/new' => 'addi/packages/edit',
+                'addi/packages/<packageId:\d+>' => 'addi/packages/edit',
             ];
         });
     }
@@ -293,7 +327,7 @@ class Plugin extends BasePlugin
                     ],
                 ],
                 self::PERMISSION_MANAGE_ADVERTISERS => [
-                    'label' => Craft::t('addi', 'Manage advertisers (Pro)'),
+                    'label' => Craft::t('addi', 'Manage advertisers and ad packages (Pro)'),
                 ],
             ];
 
@@ -369,6 +403,13 @@ class Plugin extends BasePlugin
             $response = $event->sender;
             $this->injector->handleResponse($response);
         });
+    }
+
+    /** Commerce is installed and enabled, so its classes exist. Says nothing about the edition. */
+    public static function commerceInstalled(): bool
+    {
+        return class_exists(\craft\commerce\base\Purchasable::class)
+            && Craft::$app->getPlugins()->isPluginEnabled('commerce');
     }
 
     /** For templates: `plugin.edition` reads oddly next to a feature name. */

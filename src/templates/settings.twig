@@ -312,3 +312,102 @@
     disabled: not isPro,
     errors: settings.getErrors('countryHeader'),
 }) }}
+
+{{ forms.autosuggestField({
+    label: "Geo database"|t('addi'),
+    instructions: "A MaxMind `.mmdb` file (GeoLite2 or GeoIP2, City or Country), used when the CDN header is missing, and for regions. Blank uses `@storage/addi/GeoLite2-City.mmdb`, which `php craft addi/geo/update` writes. Addresses are looked up in memory and never stored."|t('addi'),
+    id: 'geoDatabasePath',
+    name: 'geoDatabasePath',
+    value: settings.geoDatabasePath,
+    suggestEnvVars: true,
+    suggestAliases: true,
+    class: 'code',
+    disabled: not isPro,
+}) }}
+{% if isPro %}
+    {% if geoStatus.ok %}
+        <p class="light">{{ "Loaded: {type}, built {date}."|t('addi', { type: geoStatus.type, date: geoStatus.built|date('short') }) }}</p>
+    {% else %}
+        <p class="light">{{ geoStatus.error }}</p>
+    {% endif %}
+{% endif %}
+
+<div class="flex flex-nowrap">
+    {{ forms.autosuggestField({
+        label: "MaxMind account ID"|t('addi'),
+        id: 'maxmindAccountId',
+        name: 'maxmindAccountId',
+        value: settings.maxmindAccountId,
+        suggestEnvVars: true,
+        class: 'code',
+        disabled: not isPro,
+    }) }}
+    {{ forms.autosuggestField({
+        label: "MaxMind licence key"|t('addi'),
+        instructions: "For `addi/geo/update`. Use an environment variable."|t('addi'),
+        id: 'maxmindLicenseKey',
+        name: 'maxmindLicenseKey',
+        value: settings.maxmindLicenseKey,
+        suggestEnvVars: true,
+        class: 'code',
+        disabled: not isPro,
+    }) }}
+</div>
+
+<hr>
+<h2>{{ "Advertisers and selling ads"|t('addi') }}{% if not isPro %} <span class="addi-pro-badge">PRO</span>{% endif %}</h2>
+
+{{ forms.autosuggestField({
+    label: "Report email sender name"|t('addi'),
+    instructions: "The name advertiser report emails come from. Blank uses the system email settings."|t('addi'),
+    id: 'reportFromName',
+    name: 'reportFromName',
+    value: settings.reportFromName,
+    suggestEnvVars: true,
+    disabled: not isPro,
+}) }}
+
+{% if commerceInstalled %}
+    {{ forms.selectField({
+        label: "Volume for buyers’ images"|t('addi'),
+        instructions: "Where images uploaded for bought ads are stored."|t('addi'),
+        id: 'creativeVolumeUid',
+        name: 'creativeVolumeUid',
+        value: settings.creativeVolumeUid,
+        options: volumeOptions,
+        disabled: not isPro,
+    }) }}
+    <div class="flex flex-nowrap">
+        {{ forms.textField({
+            label: "Folder"|t('addi'),
+            id: 'creativeFolder',
+            name: 'creativeFolder',
+            value: settings.creativeFolder,
+            class: 'code',
+            errors: settings.getErrors('creativeFolder'),
+            disabled: not isPro,
+        }) }}
+        {{ forms.textField({
+            label: "Largest upload (KB)"|t('addi'),
+            id: 'creativeMaxKb',
+            name: 'creativeMaxKb',
+            value: settings.creativeMaxKb,
+            type: 'number',
+            size: 6,
+            errors: settings.getErrors('creativeMaxKb'),
+            disabled: not isPro,
+        }) }}
+    </div>
+    {{ forms.autosuggestField({
+        label: "Tell these people when a bought ad’s image arrives"|t('addi'),
+        instructions: "Comma-separated email addresses."|t('addi'),
+        id: 'orderNotifyEmails',
+        name: 'orderNotifyEmails',
+        value: settings.orderNotifyEmails,
+        suggestEnvVars: true,
+        errors: settings.getErrors('orderNotifyEmails'),
+        disabled: not isPro,
+    }) }}
+{% else %}
+    <p class="light">{{ "Install Craft Commerce to sell ad packages through checkout."|t('addi') }}</p>
+{% endif %}

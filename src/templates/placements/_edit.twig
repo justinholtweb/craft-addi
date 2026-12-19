@@ -25,8 +25,8 @@
         {% if missingItem %}
             <p class="error with-icon">{{ "What this placement shows no longer exists here — an ad from another environment, or a deleted group. It shows nothing until you choose again."|t('addi') }}</p>
         {% endif %}
-        {% if placement.type == 'sticky' and not isPro %}
-            <p class="warning with-icon">{{ "Sticky placements need Addi Pro; this one is not rendered on Lite."|t('addi') }}</p>
+        {% if placement.type in ['sticky', 'popup', 'layer', 'peel'] and not isPro %}
+            <p class="warning with-icon">{{ "This kind of placement needs Addi Pro; it is not rendered on Lite."|t('addi') }}</p>
         {% endif %}
 
         {{ forms.textField({
@@ -145,6 +145,131 @@
                 on: placement.closeable,
                 disabled: readOnly,
             }) }}
+        </div>
+
+        <div id="addi-ptype-popup"{% if placement.type != 'popup' %} class="hidden"{% endif %}>
+            <p class="light">{{ "A dialog over the page, with a close button, Escape to close and a click outside to dismiss. Nothing is chosen or counted until it opens."|t('addi') }}</p>
+        </div>
+        <div id="addi-ptype-layer"{% if placement.type != 'layer' %} class="hidden"{% endif %}>
+            {{ forms.selectField({
+                label: "Position"|t('addi'),
+                id: 'layerPosition',
+                name: 'layerPosition',
+                value: placement.layerPosition,
+                options: {
+                    'bottom-right': "Bottom right"|t('addi'),
+                    'bottom-left': "Bottom left"|t('addi'),
+                    bottom: "Bottom"|t('addi'),
+                },
+                disabled: readOnly,
+            }) }}
+        </div>
+        <div id="addi-ptype-peel"{% if placement.type != 'peel' %} class="hidden"{% endif %}>
+            <p class="light">{{ "A folded page corner. It opens into the ad when the visitor points at it, taps it or tabs to it."|t('addi') }}</p>
+            {{ forms.selectField({
+                label: "Corner"|t('addi'),
+                id: 'peelCorner',
+                name: 'peelCorner',
+                value: placement.peelCorner,
+                options: {
+                    'top-right': "Top right"|t('addi'),
+                    'top-left': "Top left"|t('addi'),
+                },
+                disabled: readOnly,
+            }) }}
+        </div>
+
+        <div data-addi-for="popup layer"{% if placement.type not in ['popup', 'layer'] %} class="hidden"{% endif %}>
+            {{ forms.selectField({
+                label: "Opens"|t('addi'),
+                id: 'trigger',
+                name: 'trigger',
+                value: placement.trigger,
+                options: {
+                    load: "As soon as the page loads"|t('addi'),
+                    delay: "After a delay"|t('addi'),
+                    scroll: "When the visitor scrolls down"|t('addi'),
+                    exit: "When the visitor is about to leave"|t('addi'),
+                },
+                toggle: true,
+                targetPrefix: 'addi-trigger-',
+                errors: placement.getErrors('trigger'),
+                disabled: readOnly,
+            }) }}
+            <div id="addi-trigger-delay"{% if placement.trigger != 'delay' %} class="hidden"{% endif %}>
+                {{ forms.textField({
+                    label: "Seconds"|t('addi'),
+                    id: 'triggerDelay',
+                    name: 'triggerDelay',
+                    value: placement.triggerDelay,
+                    type: 'number',
+                    size: 4,
+                    errors: placement.getErrors('triggerDelay'),
+                    disabled: readOnly,
+                }) }}
+            </div>
+            <div id="addi-trigger-scroll"{% if placement.trigger != 'scroll' %} class="hidden"{% endif %}>
+                {{ forms.textField({
+                    label: "Percent of the page"|t('addi'),
+                    id: 'triggerScroll',
+                    name: 'triggerScroll',
+                    value: placement.triggerScroll,
+                    type: 'number',
+                    size: 4,
+                    errors: placement.getErrors('triggerScroll'),
+                    disabled: readOnly,
+                }) }}
+            </div>
+            <div id="addi-trigger-exit"{% if placement.trigger != 'exit' %} class="hidden"{% endif %}>
+                <p class="light">{{ "On a computer, when the pointer leaves the top of the window. On a phone, a quick scroll back up after reading some way down."|t('addi') }}</p>
+            </div>
+        </div>
+
+        <div data-addi-for="popup layer peel"{% if placement.type not in ['popup', 'layer', 'peel'] %} class="hidden"{% endif %}>
+            {{ forms.textField({
+                label: "Show each visitor at most once every"|t('addi'),
+                instructions: "hours. 0 shows it on every page view. Kept in the visitor’s browser only."|t('addi'),
+                id: 'overlayHours',
+                name: 'overlayHours',
+                value: placement.overlayHours,
+                type: 'number',
+                size: 5,
+                errors: placement.getErrors('overlayHours'),
+                disabled: readOnly,
+            }) }}
+        </div>
+
+        <div data-addi-for="manual beforeContent afterContent afterParagraph sticky"{% if placement.type not in ['manual', 'beforeContent', 'afterContent', 'afterParagraph', 'sticky'] %} class="hidden"{% endif %}>
+            <hr>
+            <h2>{{ "Refresh"|t('addi') }}{% if not isPro %} <span class="addi-pro-badge">PRO</span>{% endif %}</h2>
+            {% if isPro %}
+                <div class="flex flex-nowrap">
+                    {{ forms.textField({
+                        label: "Show a new ad every"|t('addi'),
+                        instructions: "seconds while the slot is in view and the tab is showing. At least 30; 0 never refreshes. AdSense is never refreshed (Google does not allow it)."|t('addi'),
+                        id: 'refreshSeconds',
+                        name: 'refreshSeconds',
+                        value: placement.refreshSeconds,
+                        type: 'number',
+                        size: 5,
+                        errors: placement.getErrors('refreshSeconds'),
+                        disabled: readOnly,
+                    }) }}
+                    {{ forms.textField({
+                        label: "At most"|t('addi'),
+                        instructions: "times per page view (0 for no limit)"|t('addi'),
+                        id: 'refreshMax',
+                        name: 'refreshMax',
+                        value: placement.refreshMax,
+                        type: 'number',
+                        size: 4,
+                        errors: placement.getErrors('refreshMax'),
+                        disabled: readOnly,
+                    }) }}
+                </div>
+            {% else %}
+                <p class="light">{{ "Refreshing a slot on a timer is part of Addi Pro."|t('addi') }}</p>
+            {% endif %}
         </div>
 
         <hr>
@@ -284,6 +409,10 @@
                     var active = input.getAttribute('data-addi-selector') === type.value;
                     input.disabled = !active;
                     if (active) { input.setAttribute('name', 'selector'); } else { input.removeAttribute('name'); }
+                });
+                document.querySelectorAll('[data-addi-for]').forEach(function (block) {
+                    var on = block.getAttribute('data-addi-for').split(' ').indexOf(type.value) !== -1;
+                    block.classList.toggle('hidden', !on);
                 });
             }
             type.addEventListener('change', sync);

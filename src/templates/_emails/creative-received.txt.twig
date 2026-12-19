@@ -1,0 +1,5 @@
+{{ autoApprove
+    ? "The buyer uploaded the image for “{title}”. The package approves automatically, so it is live now."|t('addi', { title: ad.title })
+    : "The buyer uploaded the image for “{title}”. It is disabled until you enable it."|t('addi', { title: ad.title }) }}
+
+{{ "Open the ad"|t('addi') }}: {{ editUrl|raw }}

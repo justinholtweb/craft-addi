@@ -84,6 +84,14 @@ class Ad extends Element
     public int $totalClicks = 0;
     public ?string $notes = null;
 
+    /** Pro + Commerce: the package, order and line item a bought ad came from. */
+    public ?int $packageId = null;
+    public ?int $orderId = null;
+    public ?int $lineItemId = null;
+
+    /** A bought image ad whose buyer has not uploaded the creative yet. Never serves. */
+    public bool $awaitingCreative = false;
+
     /** Raw JSON off the query, decoded on demand. */
     public ?string $settingsJson = null;
     public ?string $targetingJson = null;
@@ -416,7 +424,7 @@ class Ad extends Element
 
     public function validateImage(): void
     {
-        if ($this->type === self::TYPE_IMAGE && !$this->assetId) {
+        if ($this->type === self::TYPE_IMAGE && !$this->assetId && !$this->awaitingCreative) {
             $this->addError('assetId', Craft::t('addi', 'Choose an image.'));
         }
     }
@@ -526,6 +534,21 @@ class Ad extends Element
     // Persistence
     // -------------------------------------------------------------------------
 
+    public function beforeSave(bool $isNew): bool
+    {
+        // An image chosen in the CP stands in for the buyer's upload.
+        if ($this->awaitingCreative && $this->assetId) {
+            $this->awaitingCreative = false;
+        }
+
+        // A bought ad with no start date starts its booking when an admin approves it.
+        if ($this->packageId) {
+            Plugin::getInstance()->shop->startOnApproval($this);
+        }
+
+        return parent::beforeSave($isNew);
+    }
+
     public function afterSave(bool $isNew): void
     {
         if (!$this->propagating) {
@@ -552,6 +575,10 @@ class Ad extends Element
             $record->maxClicks = $this->maxClicks;
             $record->advertiserId = $this->advertiserId;
             $record->notes = $this->notes;
+            $record->packageId = $this->packageId;
+            $record->orderId = $this->orderId;
+            $record->lineItemId = $this->lineItemId;
+            $record->awaitingCreative = $this->awaitingCreative;
             // A cap raised past the current totals puts an exhausted campaign back on.
             $record->exhausted = $this->exhausted = Plugin::getInstance()->stats->capsReached($this);
             $record->save(false);
@@ -696,6 +723,7 @@ class Ad extends Element
             'ctr' => ['label' => Craft::t('addi', 'CTR')],
             'caps' => ['label' => Craft::t('addi', 'Booked')],
             'consentLabel' => ['label' => Craft::t('addi', 'Consent')],
+            'orderRef' => ['label' => Craft::t('addi', 'Order')],
             'dateCreated' => ['label' => Craft::t('app', 'Date Created')],
             'dateUpdated' => ['label' => Craft::t('app', 'Date Updated')],
         ];
@@ -755,6 +783,7 @@ class Ad extends Element
             'ctr' => Html::encode($this->getCtrLabel()),
             'caps' => Html::encode($this->getCapsSummary()),
             'consentLabel' => Html::encode($this->consent === '' ? Craft::t('addi', 'Not needed') : $this->consent),
+            'orderRef' => $this->orderId ? Html::encode('#' . $this->orderId . ($this->awaitingCreative ? ' · ' . Craft::t('addi', 'awaiting creative') : '')) : '',
             default => parent::attributeHtml($attribute),
         };
     }

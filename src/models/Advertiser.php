@@ -22,6 +22,12 @@ class Advertiser extends Model
     public string $email = '';
     public string $notes = '';
     public string $reportKey = '';
+
+    /** Pro: `never`, `weekly` or `monthly`. */
+    public string $reportFrequency = 'never';
+
+    /** The last day an emailed report covered (`Y-m-d`). */
+    public ?string $lastReportedThrough = null;
     public ?DateTime $dateCreated = null;
     public ?DateTime $dateUpdated = null;
     public ?string $uid = null;
@@ -33,7 +39,19 @@ class Advertiser extends Model
             [['name'], 'string', 'max' => 255],
             [['email'], 'email'],
             [['notes'], 'string', 'max' => 65535],
+            [['reportFrequency'], 'in', 'range' => \justinholtweb\addi\services\Reports::FREQUENCIES],
+            [['email'], 'required', 'when' => fn() => $this->reportFrequency !== 'never',
+                'message' => Craft::t('addi', 'Emailed reports need an email address.'), ],
         ];
+    }
+
+    public function setAttributes($values, $safeOnly = true): void
+    {
+        if (isset($values['lastReportedThrough'])) {
+            $values['lastReportedThrough'] = substr((string)$values['lastReportedThrough'], 0, 10);
+        }
+
+        parent::setAttributes($values, $safeOnly);
     }
 
     public function datetimeAttributes(): array

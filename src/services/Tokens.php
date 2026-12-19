@@ -37,6 +37,8 @@ class Tokens extends Component
     public const KIND_CLICK = 'c';
     public const KIND_SLOT = 's';
     public const KIND_REPORT = 'r';
+    /** A buyer's link to upload the creative for a bought ad. */
+    public const KIND_CREATIVE = 'u';
 
     public function impression(int $adId, int $siteId, string $placementUid = ''): string
     {
@@ -72,6 +74,29 @@ class Tokens extends Component
     public function report(int $advertiserId, string $reportKey): string
     {
         return $this->sign(self::KIND_REPORT, [(string)$advertiserId, $reportKey]);
+    }
+
+    /**
+     * A buyer's creative-upload link: names one ad and the advertiser's current report key, so
+     * rotating the key (or deleting the advertiser) kills it.
+     */
+    public function creative(int $adId, string $reportKey): string
+    {
+        return $this->sign(self::KIND_CREATIVE, [(string)$adId, $reportKey]);
+    }
+
+    /**
+     * @return array{adId: int, reportKey: string}|null
+     */
+    public function verifyCreative(string $token): ?array
+    {
+        $parts = $this->verify($token, self::KIND_CREATIVE);
+
+        if ($parts === null || count($parts) !== 2 || !ctype_digit($parts[0])) {
+            return null;
+        }
+
+        return ['adId' => (int)$parts[0], 'reportKey' => $parts[1]];
     }
 
     /**

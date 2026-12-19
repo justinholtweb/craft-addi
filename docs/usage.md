@@ -2,7 +2,7 @@
 title: Ads, groups and placements
 slug: usage
 order: 30
-summary: The three things Addi is made of — what each ad type is for, how groups rotate, where placements put things — and the Twig API.
+summary: The three things Addi is made of — what each ad type is for, how groups rotate, where placements put things, refresh — and the Twig API.
 ---
 
 ## Ads
@@ -66,6 +66,11 @@ the same slots exist on staging and production.
 | **After paragraph** | After paragraph *N*. You can set a minimum article length, and choose to put the ad at the end of shorter articles. |
 | **Head code** / **Body-end code** | Code ads written before `</head>` or `</body>`, such as AdSense Auto Ads or an Ad Manager bootstrap. These are not rotated or counted. |
 | **Sticky** (Pro) | Pinned to the top, bottom or a bottom corner of the screen. It can be closed. |
+| **Popup** (Pro) | A dialog over the page, opened on load, after a delay, at a scroll depth or on exit intent. |
+| **Slide-in layer** (Pro) | A panel that slides in at the bottom right, bottom left or bottom centre, opened the same ways. |
+| **Page peel** (Pro) | A folded corner at the top right or top left that opens into the ad when the visitor points at it, taps it or tabs to it. |
+
+Popups, layers and peels are covered in [Popups, layers and peels](popups-and-layers).
 
 The content placements find the article by the content-container selector (in settings, or set
 per placement). It's more reliable to pass the article through the filter in the template:
@@ -76,6 +81,25 @@ per placement). It's more reliable to pass the article through the filter in the
 
 Content placements are then applied to exactly that HTML, and Addi doesn't search the page for
 them.
+
+### Refresh
+
+A placement (Pro) can show a new ad on a timer: **Show a new ad every** *N* seconds, from 30 to
+3,600, and **At most** *M* times per page view (0 for no limit). The slot only refreshes while at
+least half of it is in view and the browser tab is showing. Each refresh is a new draw from the
+same candidates, preferring ads that aren't on screen already. A newly drawn ad counts its own
+impression on the usual rule.
+
+- **AdSense is never refreshed.** Google's policies don't allow it. A slot showing an AdSense ad
+  stops refreshing, and AdSense ads are left out of later draws.
+- **Google Ad Manager** refreshes through GPT's own `refresh()`, which is how Ad Manager expects
+  it, and counts a new impression.
+- When the draw lands on the same house ad that is already showing, nothing changes and nothing
+  is counted.
+- Slider groups already change on their own timer and are not refreshed. Popups, layers and peels
+  aren't refreshed either.
+
+On Lite the setting is ignored and the slot simply doesn't refresh.
 
 A placement can point at one ad rather than a group. An ad exists only in the environment it was
 made in, though, so for placements that deploy between environments, point at a group.
@@ -94,7 +118,14 @@ made in, though, so for placements that deploy between environments, point at a 
 {% endfor %}
 
 {{ craft.addi.runtime({ nonce: myCspNonce }) }}   {# only when automatic placements are off #}
+
+{# AMP templates (Pro) #}
+{{ craft.addi.ampHead() }}                 {# in <head>: the amp-ad and amp-analytics scripts #}
+{{ craft.addi.ampPlacement('sidebar') }}   {# a placement as AMP markup #}
+{{ craft.addi.ampGroup('sponsors') }}      {# a group as AMP markup #}
 ```
 
 Every method that prints an ad prints a **slot**: the cache-safe markup the runtime chooses from.
-None of them prints a pre-chosen ad. See [Delivery and tracking](delivery-and-tracking).
+None of them prints a pre-chosen ad. See [Delivery and tracking](delivery-and-tracking). The AMP
+methods are the exception: AMP pages run no page script, so the ad is drawn when the page renders.
+See [AMP](amp).

@@ -18,7 +18,7 @@ use Craft;
  * - **Visitor rules** — device, referrer, language, day and time, frequency cap. These differ
  *   between two people looking at the same cached copy, so they travel to the browser with each
  *   candidate and the runtime decides.
- * - **Account rules** — signed in, user group, country. These need the server *and* the visitor.
+ * - **Account rules** — signed in, user group, country, region. These need the server *and* the visitor.
  *   With server delivery (Pro) they are decided exactly, in the uncached endpoint. With client
  *   delivery they are decided at render, and only ever by looking for a session cookie before
  *   asking Craft — so an anonymous visitor never has a session opened (which would end page
@@ -92,13 +92,16 @@ class Targeting extends ConfigModel
     /** @var string[] */
     public array $userGroupUids = [];
 
-    /** @var string[] ISO 3166 alpha-2 codes, read from the configured CDN header. */
+    /** @var string[] ISO 3166 alpha-2 codes, from the CDN header or the geo database. */
     public array $countries = [];
+
+    /** @var string[] ISO 3166-2 codes (`US-CA`, `DE-BY`), from the geo database. */
+    public array $regions = [];
 
     public function applyConfig(array $config): void
     {
         // A CP textarea posts one string; a stored config is already a list.
-        foreach (['uriInclude', 'uriExclude', 'referrers', 'languages', 'queryParams', 'countries'] as $key) {
+        foreach (['uriInclude', 'uriExclude', 'referrers', 'languages', 'queryParams', 'countries', 'regions'] as $key) {
             if (isset($config[$key]) && is_string($config[$key])) {
                 $config[$key] = self::lines($config[$key]);
             }
@@ -130,6 +133,7 @@ class Targeting extends ConfigModel
         $this->devices = array_values(array_intersect(self::DEVICES, $clean($this->devices)));
         $this->days = array_values(array_filter($clean($this->days), static fn(string $d) => ctype_digit($d) && (int)$d <= 6));
         $this->countries = array_map('strtoupper', $clean($this->countries));
+        $this->regions = array_map('strtoupper', $clean($this->regions));
         $this->languages = array_map('strtolower', $this->languages);
         $this->timeFrom = $this->timeFrom !== null && trim($this->timeFrom) !== '' ? trim($this->timeFrom) : null;
         $this->timeTo = $this->timeTo !== null && trim($this->timeTo) !== '' ? trim($this->timeTo) : null;
@@ -153,6 +157,7 @@ class Targeting extends ConfigModel
             [['frequencyCap'], 'integer', 'min' => 0, 'max' => 1000],
             [['frequencyHours'], 'integer', 'min' => 1, 'max' => 24 * 90],
             [['countries'], 'each', 'rule' => ['match', 'pattern' => '/^[A-Z]{2}$/']],
+            [['regions'], 'each', 'rule' => ['match', 'pattern' => '/^[A-Z]{2}-[A-Z0-9]{1,3}$/']],
             [['pages'], 'validateInclude', 'skipOnEmpty' => false],
         ];
     }
@@ -181,12 +186,13 @@ class Targeting extends ConfigModel
             || $this->queryParams !== []
             || $this->auth !== self::AUTH_ANY
             || $this->userGroupUids !== []
-            || $this->countries !== [];
+            || $this->countries !== []
+            || $this->regions !== [];
     }
 
     public function usesAccountConditions(): bool
     {
-        return $this->auth !== self::AUTH_ANY || $this->userGroupUids !== [] || $this->countries !== [];
+        return $this->auth !== self::AUTH_ANY || $this->userGroupUids !== [] || $this->countries !== [] || $this->regions !== [];
     }
 
     /**

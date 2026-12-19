@@ -1,0 +1,18 @@
+{{ "Ad report for {name}"|t('addi', { name: advertiser.name }) }}
+{{ siteName }} · {{ "{from} to {to}"|t('addi', { from: from, to: to }) }}
+
+{{ "Impressions"|t('addi') }}: {{ totals.impressions|number }}
+{{ "Clicks"|t('addi') }}: {{ totals.clicks|number }}
+{{ "CTR"|t('addi') }}: {{ totals.ctr|number_format(2) }}%
+{% if rows|length %}
+
+{% for row in rows %}
+- {{ row.name }}: {{ row.impressions|number }} / {{ row.clicks|number }} ({{ row.ctr|number_format(2) }}%)
+{% endfor %}
+{% else %}
+
+{{ "None of your ads were shown in this period."|t('addi') }}
+{% endif %}
+
+{{ "See the full report"|t('addi') }}: {{ reportUrl|raw }}
+{{ "This link is private to you. Anyone who has it can see these numbers."|t('addi') }}

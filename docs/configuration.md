@@ -2,7 +2,7 @@
 title: Configuration
 slug: configuration
 order: 20
-summary: Every setting — delivery, the content container, tracking and what does not count, consent, networks, ads.txt and the Pro switches.
+summary: Every setting — delivery, the content container, tracking and what does not count, consent, networks, ads.txt, the Pro switches, the geo database, report emails and selling ads.
 ---
 
 Settings live under **Ads → Settings** and are stored in project config, so they deploy with the
@@ -66,3 +66,46 @@ See [ads.txt](ads-txt).
 | Start loading this far below the screen | 300 px | |
 | Detect ad blockers | off | When an ad blocker is detected, placements that have a fallback show it instead. |
 | Country header | `CF-IPCountry` | The request header your CDN puts the visitor's country in. CloudFront uses `CloudFront-Viewer-Country`. |
+
+## Geo database (Pro)
+
+| Setting | Default | |
+|---|---|---|
+| Geo database | — | Path to a MaxMind `.mmdb` file (GeoLite2 or GeoIP2, City or Country). Aliases and environment variables work. Blank uses `@storage/addi/GeoLite2-City.mmdb` when that file exists, which is where `addi/geo/update` writes. The settings page says which database is loaded and when it was built. |
+| MaxMind account ID | — | Used by `php craft addi/geo/update`. |
+| MaxMind licence key | — | Used by `php craft addi/geo/update`. Use an environment variable. |
+
+The CDN country header is always asked first. See [Geo targeting](geo).
+
+## Advertisers and selling ads (Pro)
+
+| Setting | Default | |
+|---|---|---|
+| Report email sender name | — | The name advertiser report emails come from. The address is your system email address. Blank uses the system email settings as they are. |
+| Volume for buyers' images | — | Where images uploaded for bought ads are stored. Uploads are refused until this is set. |
+| Folder | `addi-creatives` | A subfolder of that volume. |
+| Largest upload (KB) | 1024 | Between 16 and 20480. |
+| Tell these people when a bought ad's image arrives | — | Comma-separated email addresses. Blank tells nobody. |
+
+The last four only appear when Craft Commerce is installed. See [Advertiser reports](advertiser-reports)
+and [Selling ads](selling-ads).
+
+All of these can also be set in `config/addi.php`:
+
+```php
+<?php
+
+return [
+    'geoDatabasePath' => '@storage/addi/GeoLite2-City.mmdb',
+    'maxmindAccountId' => '$MAXMIND_ACCOUNT_ID',
+    'maxmindLicenseKey' => '$MAXMIND_LICENSE_KEY',
+    'reportFromName' => 'Example Media',
+    'creativeVolumeUid' => '…',
+    'creativeFolder' => 'addi-creatives',
+    'creativeMaxKb' => 1024,
+    'orderNotifyEmails' => 'ads@example.com',
+];
+```
+
+Placement settings for popups, layers, peels and refresh are on each placement. See
+[Popups, layers and peels](popups-and-layers) and [Ads, groups and placements](usage#refresh).

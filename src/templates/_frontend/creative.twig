@@ -1,0 +1,74 @@
+{#
+ # A buyer uploads the image for an ad they bought. Override by copying this file to
+ # templates/addi/creative.twig.
+ #
+ # Variables: ad, advertiser, package (may be null), errors [string], done (bool), open (bool:
+ # still accepting an image), token, tokenParam, maxKb. The form must post `creative` (file) and
+ # may post `altText`, with the token, as multipart to the same URL.
+ #}
+<!DOCTYPE html>
+<html lang="{{ craft.app.language }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{{ "Upload your ad"|t('addi') }}</title>
+    <style>
+        body { font: 15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; margin: 0; padding: 24px 16px; color: #1d1d1f; background: #f6f6f7; }
+        main { max-width: 560px; margin: 0 auto; background: #fff; border-radius: 8px; padding: 24px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+        h1 { font-size: 22px; margin: 0 0 4px; }
+        .muted { color: #6b6b70; }
+        .error { color: #b42318; }
+        .ok { color: #0e6b5d; }
+        label { display: block; font-weight: 600; margin: 16px 0 4px; }
+        input[type=text] { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; border-radius: 6px; }
+        button { margin-top: 16px; padding: 10px 16px; background: #218C7E; color: #fff; border: 0; border-radius: 6px; font-size: 15px; cursor: pointer; }
+        img { max-width: 100%; height: auto; border: 1px solid #eee; margin-top: 12px; }
+        @media (prefers-color-scheme: dark) {
+            body { background: #111113; color: #eee; }
+            main { background: #1c1c1f; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <h1>{{ ad.title }}</h1>
+    <p class="muted">{{ package ? package.title ~ ' · ' ~ package.bookingSummary : '' }}</p>
+
+    {% if done %}
+        <p class="ok">{{ ad.enabled
+            ? "Thanks. Your image is in and your ad is live."|t('addi')
+            : "Thanks. Your image is in. We will review it and switch your ad on."|t('addi') }}</p>
+    {% endif %}
+
+    {% for error in errors %}
+        <p class="error">{{ error }}</p>
+    {% endfor %}
+
+    {% if ad.asset %}
+        <p>{{ "Current image:"|t('addi') }}</p>
+        <img src="{{ ad.asset.url }}" alt="{{ ad.altText }}">
+    {% endif %}
+
+    {% if open %}
+        <form method="post" enctype="multipart/form-data">
+            {{ csrfInput() }}
+            <input type="hidden" name="{{ tokenParam }}" value="{{ token }}">
+            <label for="creative">{{ ad.asset ? "Replace the image"|t('addi') : "Your image"|t('addi') }}</label>
+            <input type="file" id="creative" name="creative" accept="image/jpeg,image/png,image/gif,image/webp" required>
+            <p class="muted">
+                {% if package and package.creativeSizeLabel %}{{ "Exactly {size} pixels."|t('addi', { size: package.creativeSizeLabel }) }} {% endif %}
+                {{ "JPEG, PNG, GIF or WebP, up to {kb} KB."|t('addi', { kb: maxKb }) }}
+            </p>
+            <label for="altText">{{ "Describe the image"|t('addi') }}</label>
+            <input type="text" id="altText" name="altText" maxlength="255" value="{{ ad.altText }}">
+            <p class="muted">{{ "For people using screen readers, like “Spring sale: 20% off at Example Co.”"|t('addi') }}</p>
+            <p class="muted">{{ "Your ad links to {url}."|t('addi', { url: ad.url ?? '—' }) }}</p>
+            <button type="submit">{{ "Upload"|t('addi') }}</button>
+        </form>
+    {% else %}
+        <p>{{ "This ad is approved and running. To change it, please contact us."|t('addi') }}</p>
+    {% endif %}
+</main>
+</body>
+</html>

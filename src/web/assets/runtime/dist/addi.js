@@ -528,8 +528,7 @@
 
   function fill(slot, cfg, list) {
     if (!rulesPass(cfg.v)) {
-      slot.__addiDone = true;
-      slot.classList.add('addi-slot--empty');
+      settleEmpty(slot);
       return;
     }
 
@@ -541,12 +540,12 @@
       return;
     }
 
-    slot.__addiDone = true;
-
     if (!chosen.length) {
-      slot.classList.add('addi-slot--empty');
+      settleEmpty(slot);
       return;
     }
+
+    slot.__addiDone = true;
 
     var holder = document.createElement('div');
     holder.className = 'addi-items addi-items--' + (cfg.m || 'random');
@@ -567,6 +566,9 @@
       watchImpression(entry.el, entry.candidate);
     }
 
+    slot.__addiItems = items;
+    slot.__addiPool = list;
+
     if (cfg.m === 'slider' && items.length > 1) {
       var current = 0;
       items.forEach(function (entry, i) { entry.el.hidden = i !== 0; });
@@ -583,6 +585,10 @@
       }, Math.max(2, cfg.iv || 8) * 1000);
     } else {
       items.forEach(draw);
+
+      if (cfg.rf && config.pro) {
+        startRefresh(slot, cfg);
+      }
     }
 
     slot.classList.add('addi-slot--filled');
@@ -597,6 +603,319 @@
         slot.hidden = true;
       });
       slot.appendChild(close);
+    }
+
+    if (slot.__addiOnFill) {
+      slot.__addiOnFill(true);
+    }
+  }
+
+  function settleEmpty(slot) {
+    slot.__addiDone = true;
+    slot.classList.add('addi-slot--empty');
+
+    if (slot.__addiOnFill) {
+      slot.__addiOnFill(false);
+    }
+  }
+
+  // ---------------------------------------------------------------- refresh (Pro)
+
+  /**
+   * Re-rotates a slot every few seconds while at least half of it is in view and the tab is
+   * showing. Each new draw is a new impression, counted the same way as the first. AdSense is
+   * never refreshed: Google's policy forbids it. GAM refreshes through GPT, which is how GAM
+   * expects it.
+   */
+  function startRefresh(slot, cfg) {
+    var seconds = Math.max(30, cfg.rf[0] || 0);
+    var max = cfg.rf[1] || 0;
+    var done = 0;
+    var inView = false;
+
+    if (typeof IntersectionObserver === 'function') {
+      new IntersectionObserver(function (entries) {
+        inView = entries[0].isIntersecting && entries[0].intersectionRatio >= 0.5;
+      }, { threshold: [0, 0.5] }).observe(slot);
+    } else {
+      inView = true;
+    }
+
+    var timer = setInterval(function () {
+      if (!inView || document.visibilityState !== 'visible' || slot.hidden) {
+        return;
+      }
+
+      if (refreshSlot(slot, cfg) === false || (max && ++done >= max)) {
+        clearInterval(timer);
+      }
+    }, seconds * 1000);
+  }
+
+  function copy(candidate) {
+    var out = {};
+    Object.keys(candidate).forEach(function (k) {
+      if (k !== '__reported') {
+        out[k] = candidate[k];
+      }
+    });
+    return out;
+  }
+
+  function gamSlotsIn(el) {
+    var ids = [];
+    var nodes = el.querySelectorAll('.addi-gam[id]');
+    for (var i = 0; i < nodes.length; i++) {
+      ids.push(nodes[i].id);
+    }
+    if (!ids.length || !window.googletag || !window.googletag.pubads) {
+      return [];
+    }
+    return window.googletag.pubads().getSlots().filter(function (s) {
+      return ids.indexOf(s.getSlotElementId()) !== -1;
+    });
+  }
+
+  /** Returns false when the slot can never refresh (it shows AdSense). */
+  function refreshSlot(slot, cfg) {
+    var items = slot.__addiItems || [];
+
+    if (items.some(function (e) { return e.candidate.k === 'adsense'; })) {
+      return false;
+    }
+
+    var showing = items.map(function (e) { return e.candidate.id; });
+    var pool = (cfg.m === 'ordered' ? slot.__addiPool.slice() : weightedOrder(slot.__addiPool))
+      .filter(function (c) { return c.k !== 'adsense'; });
+
+    // Prefer what is not on screen now; fall back to the same ads when there is nothing else.
+    pool = pool.filter(function (c) { return showing.indexOf(c.id) === -1; })
+      .concat(pool.filter(function (c) { return showing.indexOf(c.id) !== -1; }));
+
+    var chosen = choose(pool, items.length);
+
+    if (!chosen || !chosen.length) {
+      return true;
+    }
+
+    items.forEach(function (entry, i) {
+      var next = chosen[i];
+
+      if (!next) {
+        return;
+      }
+
+      if (next.id === entry.candidate.id) {
+        if (next.k === 'gam') {
+          var slots = gamSlotsIn(entry.el);
+          if (slots.length) {
+            window.googletag.cmd.push(function () { window.googletag.pubads().refresh(slots); });
+            entry.candidate = copy(next);
+            watchImpression(entry.el, entry.candidate);
+          }
+        }
+        // The same house ad again: nothing new was shown, so nothing new is counted.
+        return;
+      }
+
+      var old = gamSlotsIn(entry.el);
+      if (old.length) {
+        window.googletag.destroySlots(old);
+      }
+
+      entry.el.innerHTML = '';
+      entry.candidate = copy(next);
+      materialize(next.tpl || next.h || '', entry.el);
+      watchImpression(entry.el, entry.candidate);
+    });
+
+    return true;
+  }
+
+  // ---------------------------------------------------------------- overlays (Pro)
+
+  function overlayKey(ov) {
+    return 'addi:ov:' + ov.u;
+  }
+
+  function overlayCapped(ov) {
+    if (!ov.h) {
+      return false;
+    }
+    try {
+      var at = parseInt(window.localStorage.getItem(overlayKey(ov)) || '0', 10);
+      return at > 0 && Date.now() - at < ov.h * 3600000;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function overlayShown(ov) {
+    if (!ov.h) {
+      return;
+    }
+    try {
+      window.localStorage.setItem(overlayKey(ov), String(Date.now()));
+    } catch (e) { /* storage refused: it may show again, which is the lesser harm */ }
+  }
+
+  function closeButton(label, onClose) {
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'addi-close';
+    close.setAttribute('aria-label', label);
+    close.textContent = '×';
+    close.addEventListener('click', onClose);
+    return close;
+  }
+
+  /**
+   * Arms a popup, layer or peel. Nothing is chosen, drawn or counted until it opens, so a
+   * visitor who never triggers it costs no impression.
+   */
+  function armOverlay(slot, cfg) {
+    var ov = cfg.ov;
+
+    if (overlayCapped(ov)) {
+      return;
+    }
+
+    var opened = false;
+    var lastFocus = null;
+
+    function onKey(event) {
+      if (event.key === 'Escape') {
+        closeIt();
+      }
+    }
+
+    function closeIt() {
+      document.removeEventListener('keydown', onKey);
+
+      if (ov.k === 'peel') {
+        slot.classList.remove('addi-peel--open');
+        return;
+      }
+
+      slot.hidden = true;
+      slot.classList.remove('addi-overlay--open');
+
+      if (lastFocus && lastFocus.focus) {
+        lastFocus.focus();
+      }
+    }
+
+    function show() {
+      if (ov.k !== 'peel') {
+        slot.hidden = false;
+      }
+      slot.classList.add(ov.k === 'peel' ? 'addi-peel--open' : 'addi-overlay--open');
+      overlayShown(ov);
+      document.addEventListener('keydown', onKey);
+    }
+
+    function open() {
+      if (opened) {
+        if (slot.__addiDone && slot.classList.contains('addi-slot--filled')) {
+          show();
+        }
+        return;
+      }
+
+      opened = true;
+      lastFocus = document.activeElement;
+
+      slot.__addiOnFill = function (filled) {
+        slot.__addiOnFill = null;
+
+        if (!filled) {
+          if (ov.k === 'peel') {
+            slot.hidden = true;
+          }
+          return;
+        }
+
+        var close = closeButton('Close advertisement', closeIt);
+        // A popup's slot is the backdrop; its close button belongs on the dialog.
+        var host = ov.k === 'popup' ? (slot.querySelector('.addi-items') || slot) : slot;
+        host.appendChild(close);
+
+        if (ov.k === 'popup') {
+          slot.setAttribute('role', 'dialog');
+          slot.setAttribute('aria-modal', 'true');
+          slot.setAttribute('aria-label', 'Advertisement');
+          slot.addEventListener('click', function (event) {
+            if (event.target === slot) {
+              closeIt();
+            }
+          });
+        } else {
+          slot.setAttribute('role', 'complementary');
+          slot.setAttribute('aria-label', 'Advertisement');
+        }
+
+        show();
+
+        if (ov.k === 'popup') {
+          close.focus();
+        }
+      };
+
+      prepare(slot);
+    }
+
+    if (ov.k === 'peel') {
+      // The folded corner is the trigger: hover or focus or tap opens it.
+      slot.hidden = false;
+      var corner = document.createElement('button');
+      corner.type = 'button';
+      corner.className = 'addi-peel__corner';
+      corner.setAttribute('aria-label', 'Open advertisement');
+      corner.addEventListener('click', open);
+      corner.addEventListener('mouseenter', open);
+      corner.addEventListener('focus', open);
+      slot.insertBefore(corner, slot.firstChild);
+      return;
+    }
+
+    if (ov.tr === 'load') {
+      open();
+    } else if (ov.tr === 'delay') {
+      setTimeout(open, Math.max(0, ov.tv || 0) * 1000);
+    } else if (ov.tr === 'scroll') {
+      var onScroll = function () {
+        var doc = document.documentElement;
+        var height = Math.max(1, doc.scrollHeight - window.innerHeight);
+        if ((window.pageYOffset || doc.scrollTop) / height * 100 >= (ov.tv || 50)) {
+          window.removeEventListener('scroll', onScroll);
+          open();
+        }
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+    } else if (ov.tr === 'exit') {
+      var onLeave = function (event) {
+        if (!event.relatedTarget && event.clientY <= 0) {
+          document.removeEventListener('mouseout', onLeave);
+          open();
+        }
+      };
+      document.addEventListener('mouseout', onLeave);
+
+      // Touch screens have no pointer leaving the window. A quick scroll back up, after
+      // reading some way down, is the nearest thing to reaching for the back button.
+      var deepest = 0;
+      var onTouchScroll = function () {
+        var y = window.pageYOffset || document.documentElement.scrollTop;
+        deepest = Math.max(deepest, y);
+        if (deepest > window.innerHeight && deepest - y > window.innerHeight * 0.5) {
+          window.removeEventListener('scroll', onTouchScroll);
+          open();
+        }
+      };
+      if (window.matchMedia && window.matchMedia('(hover: none)').matches) {
+        window.addEventListener('scroll', onTouchScroll, { passive: true });
+      }
     }
   }
 
@@ -621,7 +940,7 @@
           slot.__addiFallback = data.f || [];
           run(slot);
         })
-        .catch(function () { slot.classList.add('addi-slot--empty'); });
+        .catch(function () { settleEmpty(slot); });
       return;
     }
 
@@ -712,7 +1031,11 @@
         cfg = JSON.parse(slot.getAttribute('data-addi-slot') || '{}');
       } catch (e) { /* default */ }
 
-      if (observer && cfg.lz && !cfg.st) {
+      if (cfg.ov) {
+        if (config.pro) {
+          armOverlay(slot, cfg);
+        }
+      } else if (observer && cfg.lz && !cfg.st) {
         observer.observe(slot);
       } else {
         prepare(slot);

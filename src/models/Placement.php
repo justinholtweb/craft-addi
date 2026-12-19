@@ -29,6 +29,12 @@ class Placement extends Model
     public const TYPE_BODY_END_CODE = 'bodyEndCode';
     /** Pro. Pinned to an edge of the viewport. */
     public const TYPE_STICKY = 'sticky';
+    /** Pro. A dialog over the page, opened by a trigger. */
+    public const TYPE_POPUP = 'popup';
+    /** Pro. A panel that slides in at a corner, opened by a trigger. */
+    public const TYPE_LAYER = 'layer';
+    /** Pro. A folded page corner that opens into the ad. */
+    public const TYPE_PEEL = 'peel';
 
     public const TYPES = [
         self::TYPE_MANUAL,
@@ -38,7 +44,16 @@ class Placement extends Model
         self::TYPE_HEAD_CODE,
         self::TYPE_BODY_END_CODE,
         self::TYPE_STICKY,
+        self::TYPE_POPUP,
+        self::TYPE_LAYER,
+        self::TYPE_PEEL,
     ];
+
+    /** Types drawn over the page rather than in its flow. */
+    public const OVERLAY_TYPES = [self::TYPE_POPUP, self::TYPE_LAYER, self::TYPE_PEEL];
+
+    /** Types spliced before `</body>`. */
+    public const BODY_END_TYPES = [self::TYPE_STICKY, self::TYPE_POPUP, self::TYPE_LAYER, self::TYPE_PEEL];
 
     /** Types that splice into the content container. */
     public const CONTENT_TYPES = [self::TYPE_BEFORE_CONTENT, self::TYPE_AFTER_CONTENT, self::TYPE_AFTER_PARAGRAPH];
@@ -51,12 +66,26 @@ class Placement extends Model
         self::TYPE_HEAD_CODE,
         self::TYPE_BODY_END_CODE,
         self::TYPE_STICKY,
+        self::TYPE_POPUP,
+        self::TYPE_LAYER,
+        self::TYPE_PEEL,
     ];
 
     public const ITEM_GROUP = 'group';
     public const ITEM_AD = 'ad';
 
     public const STICKY_POSITIONS = ['bottom', 'top', 'bottom-left', 'bottom-right'];
+    public const LAYER_POSITIONS = ['bottom-right', 'bottom-left', 'bottom'];
+    public const PEEL_CORNERS = ['top-right', 'top-left'];
+
+    public const TRIGGER_LOAD = 'load';
+    public const TRIGGER_DELAY = 'delay';
+    public const TRIGGER_SCROLL = 'scroll';
+    public const TRIGGER_EXIT = 'exit';
+    public const TRIGGERS = [self::TRIGGER_LOAD, self::TRIGGER_DELAY, self::TRIGGER_SCROLL, self::TRIGGER_EXIT];
+
+    /** Google's floor for refreshing a slot, and Addi's. */
+    public const MIN_REFRESH_SECONDS = 30;
 
     public ?string $uid = null;
     public string $name = '';
@@ -85,6 +114,27 @@ class Placement extends Model
 
     public string $stickyPosition = 'bottom';
     public bool $closeable = true;
+
+    /** Popups and layers: what opens them. */
+    public string $trigger = self::TRIGGER_DELAY;
+
+    /** For the delay trigger, in seconds. */
+    public int $triggerDelay = 5;
+
+    /** For the scroll trigger: how far down the page, in percent. */
+    public int $triggerScroll = 50;
+
+    public string $layerPosition = 'bottom-right';
+    public string $peelCorner = 'top-right';
+
+    /** Popups, layers and peels: at most once per visitor per this many hours. 0 = every page view. */
+    public int $overlayHours = 24;
+
+    /** Pro. Re-rotate the slot this often while it is in view. 0 = never. */
+    public int $refreshSeconds = 0;
+
+    /** Pro. Stop refreshing after this many refreshes on one page view. 0 = no limit. */
+    public int $refreshMax = 0;
 
     /** Overrides the site-wide ad label for this slot. `null` inherits, `''` hides. */
     public ?string $label = null;
@@ -121,6 +171,14 @@ class Placement extends Model
             [['paragraph'], 'integer', 'min' => 1, 'max' => 200],
             [['minParagraphs'], 'integer', 'min' => 0, 'max' => 500],
             [['stickyPosition'], 'in', 'range' => self::STICKY_POSITIONS],
+            [['layerPosition'], 'in', 'range' => self::LAYER_POSITIONS],
+            [['peelCorner'], 'in', 'range' => self::PEEL_CORNERS],
+            [['trigger'], 'in', 'range' => self::TRIGGERS],
+            [['triggerDelay'], 'integer', 'min' => 0, 'max' => 600],
+            [['triggerScroll'], 'integer', 'min' => 1, 'max' => 100],
+            [['overlayHours'], 'integer', 'min' => 0, 'max' => 24 * 365],
+            [['refreshSeconds'], 'validateRefresh'],
+            [['refreshMax'], 'integer', 'min' => 0, 'max' => 1000],
             [['selector'], 'match', 'pattern' => '/^$|^[a-zA-Z][a-zA-Z0-9-]*(\.[a-zA-Z_][\w-]*)?$|^[#.][a-zA-Z_][\w-]*$|^\[[a-zA-Z_][\w-]*\]$/',
                 'message' => Craft::t('addi', 'Use a tag (main), an id (#content), a class (.article-body), tag.class, or an attribute ([data-content]).'), ],
             [['cssClass'], 'match', 'pattern' => '/^[\w\- ]*$/'],
@@ -135,6 +193,17 @@ class Placement extends Model
 
         if ($existing !== null && $existing->uid !== $this->uid) {
             $this->addError('handle', Craft::t('addi', '“{handle}” is already in use.', ['handle' => $this->handle]));
+        }
+    }
+
+    public function validateRefresh(): void
+    {
+        if ($this->refreshSeconds !== 0 && $this->refreshSeconds < self::MIN_REFRESH_SECONDS) {
+            $this->addError('refreshSeconds', Craft::t('addi', 'Refresh no more often than every {n} seconds, or set 0 to turn it off.', ['n' => self::MIN_REFRESH_SECONDS]));
+        }
+
+        if ($this->refreshSeconds > 3600) {
+            $this->addError('refreshSeconds', Craft::t('addi', 'Refresh at least once an hour, or set 0 to turn it off.'));
         }
     }
 
@@ -161,6 +230,25 @@ class Placement extends Model
         return in_array($this->type, self::CONTENT_TYPES, true);
     }
 
+    public function isOverlay(): bool
+    {
+        return in_array($this->type, self::OVERLAY_TYPES, true);
+    }
+
+    /** Spliced before `</body>` rather than into the content. */
+    public function isBodyEnd(): bool
+    {
+        return in_array($this->type, self::BODY_END_TYPES, true);
+    }
+
+    /** Whether this placement needs Pro to be what its author meant. */
+    public function usesPro(): bool
+    {
+        return $this->type === self::TYPE_STICKY
+            || $this->isOverlay()
+            || $this->getTargeting()->usesProConditions();
+    }
+
     public function isCode(): bool
     {
         return $this->type === self::TYPE_HEAD_CODE || $this->type === self::TYPE_BODY_END_CODE;
@@ -182,6 +270,9 @@ class Placement extends Model
             self::TYPE_HEAD_CODE => Craft::t('addi', 'Head code'),
             self::TYPE_BODY_END_CODE => Craft::t('addi', 'Body-end code'),
             self::TYPE_STICKY => Craft::t('addi', 'Sticky (Pro)'),
+            self::TYPE_POPUP => Craft::t('addi', 'Popup (Pro)'),
+            self::TYPE_LAYER => Craft::t('addi', 'Slide-in layer (Pro)'),
+            self::TYPE_PEEL => Craft::t('addi', 'Page peel (Pro)'),
         ];
     }
 
@@ -203,6 +294,14 @@ class Placement extends Model
             'fallbackToEnd' => $this->fallbackToEnd,
             'stickyPosition' => $this->stickyPosition,
             'closeable' => $this->closeable,
+            'trigger' => $this->trigger,
+            'triggerDelay' => $this->triggerDelay,
+            'triggerScroll' => $this->triggerScroll,
+            'layerPosition' => $this->layerPosition,
+            'peelCorner' => $this->peelCorner,
+            'overlayHours' => $this->overlayHours,
+            'refreshSeconds' => $this->refreshSeconds,
+            'refreshMax' => $this->refreshMax,
             'label' => $this->label,
             'cssClass' => $this->cssClass,
             'targeting' => $this->getTargeting()->toArray(),

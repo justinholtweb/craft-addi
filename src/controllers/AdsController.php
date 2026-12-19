@@ -219,6 +219,25 @@ class AdsController extends Controller
         return $this->asSuccess(Craft::t('addi', 'Ad deleted.'), [], 'addi/ads');
     }
 
+    /** Emails a buyer their upload link again (bought ads only). */
+    public function actionResendUploadLink(): Response
+    {
+        $this->requirePostRequest();
+        $this->requirePermission(Plugin::PERMISSION_MANAGE_ADVERTISERS);
+        $plugin = Plugin::getInstance();
+        $ad = Ad::find()->id((int)$this->request->getRequiredBodyParam('adId'))->status(null)->one();
+
+        if ($ad === null || !$ad->orderId) {
+            throw new NotFoundHttpException('Ad not found');
+        }
+
+        if (!$plugin->shop->acceptsCreative($ad) || !$plugin->shop->sendCreativeRequest($ad)) {
+            return $this->asFailure(Craft::t('addi', 'The upload link could not be sent.'));
+        }
+
+        return $this->asSuccess(Craft::t('addi', 'Upload link sent.'));
+    }
+
     private function failure(Ad $ad): ?Response
     {
         return $this->asModelFailure($ad, Craft::t('addi', 'Couldn’t save the ad.'), 'ad');

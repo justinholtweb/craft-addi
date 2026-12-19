@@ -78,6 +78,42 @@ class Edition
         return $isPro;
     }
 
+    /** Country and region from a MaxMind database. */
+    public static function allowsGeoDatabase(bool $isPro): bool
+    {
+        return $isPro;
+    }
+
+    /** Scheduled report emails to advertisers. */
+    public static function allowsEmailReports(bool $isPro): bool
+    {
+        return $isPro;
+    }
+
+    /** AMP markup for placements. */
+    public static function allowsAmp(bool $isPro): bool
+    {
+        return $isPro;
+    }
+
+    /** Re-rotating a slot on a timer while it is in view. */
+    public static function allowsRefresh(bool $isPro): bool
+    {
+        return $isPro;
+    }
+
+    /** Popup, layer and page-peel placements. */
+    public static function allowsOverlays(bool $isPro): bool
+    {
+        return $isPro;
+    }
+
+    /** Ad packages sold through Craft Commerce. */
+    public static function allowsCommerce(bool $isPro): bool
+    {
+        return $isPro;
+    }
+
     public static function reportDays(bool $isPro): ?int
     {
         return $isPro ? null : self::LITE_REPORT_DAYS;

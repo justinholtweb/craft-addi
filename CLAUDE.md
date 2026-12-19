@@ -7,15 +7,23 @@ covers:
 
 - ads (image, rich content, code, AdSense, Google Ad Manager),
 - groups that rotate them,
-- placements that put them on the page with no template edit,
+- placements that put them on the page with no template edit, including popups, slide-in layers
+  and page peels (Pro),
+- timed refresh of in-view slots (Pro),
 - scheduling and booked campaigns,
 - impression and click tracking,
+- country and region targeting, from a CDN header or a MaxMind database (Pro),
+- advertisers with report links and emailed reports (Pro),
+- ad packages sold through Craft Commerce (Pro),
+- AMP markup (Pro),
 - ads.txt,
 - consent gating.
 
 What it does that no Craft ad plugin did before is **stay correct behind a full-page cache**.
 
-Distributed as `justinholtweb/craft-addi`. Lite + Pro. `docs/plan.md` has the research, the
+Distributed as `justinholtweb/craft-addi`. Lite ($59) + Pro ($99). A Craft 6 line
+(`6.0.0-beta.1`) lives on the `6.0.0` branch, without Commerce packages until Commerce supports
+Craft 6. `docs/plan.md` has the research, the
 positioning and the reasoning behind the Lite/Pro line.
 
 ## Tech Stack
@@ -23,8 +31,12 @@ positioning and the reasoning behind the Lite/Pro line.
 - **PHP 8.2+**, **Craft CMS 5.3+**, Yii2, Twig
 - No build step. The front-end runtime is a hand-written ES5 script with no dependencies
   (`src/web/assets/runtime/dist/addi.js`), plus a small stylesheet.
-- No hard dependencies. Toss (the consent manager) is detected through `isPluginEnabled('toss')`
-  and never named before that check.
+- One library dependency: `maxmind-db/reader` (geo database). No plugin dependencies. Toss (the
+  consent manager) is detected through `isPluginEnabled('toss')` and never named before that
+  check.
+- Craft Commerce is optional (`require-dev` and `suggest`). `Plugin::commerceInstalled()` gates
+  every Commerce class; the purchasable registration names Commerce's event by string, and
+  `commerce\AdPackage` only loads when Commerce is there.
 
 ## Architecture
 
@@ -91,16 +103,22 @@ rotation falls through to house ads. Unknown is not "no": a slot waits 2.5 secon
 | `consent` | The consent source and the Toss bridge |
 | `adsTxt` | ads.txt |
 | `advertisers` | Advertisers (Pro) |
+| `geo` | MaxMind lookup (in memory only, private ranges skipped) and `addi/geo/update` (Pro) |
+| `amp` | AMP markup: drawn at render, visitor-rule ads excluded, `amp-analytics` counting (Pro) |
+| `reports` | Advertiser report emails, idempotent per period via `lastReportedThrough` (Pro) |
+| `shop` | Commerce fulfilment per line item, buyer creative uploads, approval (Pro) |
 
 ### Editions
 
 `models\Edition` is the whole boundary, in one place, as pure static methods. On a downgrade:
 
-- Fails closed: Pro targeting and network ad types pause, and sticky placements stop. Failing open
-  would show ads where they weren't meant to be.
+- Fails closed: Pro targeting (country and region included) and network ad types pause, and
+  sticky, popup, layer and peel placements stop (`Placement::usesPro()`). Failing open would show
+  ads where they weren't meant to be. AMP tags print nothing, packages aren't available for
+  purchase (`AdPackage::getIsAvailable()`), and report emails aren't sent.
 - Degrades harmlessly: slider, grid and split groups become random, server delivery becomes client
-  delivery, and reports cover 30 days.
-- Keeps going: caps are still enforced.
+  delivery, refresh is dropped from the slot config, and reports cover 30 days.
+- Keeps going: caps are still enforced, and ads already sold keep running.
 
 ## Traps found while building this
 
@@ -134,6 +152,18 @@ rotation falls through to house ads. Unknown is not "no": a slot waits 2.5 secon
   body" is.
 - **Rate-limit checks are keyed per clock minute and per address.** `security.php` waits for a
   fresh minute before it starts, and runs the flood test last.
+- **Commerce's `LineItems::create()` takes the order first:** `create(Order $order, array $params)`
+  with `['purchasableId' => …]` in the params, not a purchasable ID as the second argument. Tests
+  that build a line item by hand must pass the order.
+- **HTML emails need inline styles.** Mail clients drop `<style>` blocks, so
+  `src/templates/_emails/` uses `style=""`. `security.php`'s inline-style scan therefore exempts
+  `_emails/` (and `_frontend/`). Everything else in `src/templates/` still may not use it.
+- **A harness `composer update` can leave a pending migration** (Commerce's, Craft's). Craft then
+  answers every front-end and CP request with a 503, and every HTTP check fails at once. Run
+  `php craft migrate/all` in the harness before reading anything into the failures.
+- **The composer security-advisory block applies in the plugin directory.** Update only the
+  packages you name (`composer update maxmind-db/reader`), never with `-W`, or the resolver tries
+  to move blocked packages and refuses.
 
 See also `[[craft-plugin-gotchas]]` in the shared memory for family-wide traps.
 
@@ -144,13 +174,18 @@ No local PHP on this Mac. Everything runs in the plugin-testing container:
 ```sh
 docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/checks.php    # 199
 docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/_edition.php pro   # or lite
-docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/screens.php   # 39 Pro / 35 Lite
+docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/screens.php   # 47 Pro / 37 Lite
 docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/security.php  # 35
+docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/pro.php       # 62
 docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tests/integration/_demo.php up  # a browser fixture at /addi-demo; `down` removes it
 ```
 
 - phpstan (level 5) and ECS: run in `phpstan-runner`, both clean.
 - `checks.php` changes settings and the edition in memory only, and never writes project config.
+- `pro.php` covers the Pro additions: edition gates, geo record parsing and region rules, overlays
+  and refresh, AMP markup and the injector's AMP skip, report periods, and Commerce fulfilment and
+  creative uploads. It needs Commerce installed in the harness, and cleans up its fixtures in its
+  last section.
 - `screens.php` and `security.php` log in as the harness admin. `security.php` also creates its own
   editor with a random password.
 - The runtime was checked in a real browser with `_demo.php`. Code-ad scripts run exactly once.
@@ -160,10 +195,11 @@ docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-addi/tes
 ## Coding conventions
 
 - `Craft::t('addi', '…')` for user-facing strings. `src/translations/en/addi.php` lists them all
-  (382 at 5.0.0); add new strings to it when you add them.
+  (526 at 5.0.0); add new strings to it when you add them.
 - Business logic in services; controllers stay thin.
 - Never mark settings `required`. Never nest a `<form>` in a CP template; secondary actions are
   `data-addi-action` buttons posted by `addi-cp.js`.
-- No inline `style=` in CP templates (`security.php` scans for it).
+- No inline `style=` in CP templates (`security.php` scans for it). Emails in `_emails/` are the
+  exception, because mail clients need it.
 - Nothing per-visitor is ever rendered into a page, and nothing in the front end needs
   `unsafe-inline`.

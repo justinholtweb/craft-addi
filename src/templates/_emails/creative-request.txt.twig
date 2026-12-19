@@ -1,0 +1,13 @@
+{{ "Thanks for booking {package}"|t('addi', { package: package.title }) }}
+
+{{ "Your ad is booked. To get it running, upload its image:"|t('addi') }}
+{{ uploadUrl|raw }}
+{% if package.creativeSizeLabel %}{{ "Size: exactly {size} pixels. JPEG, PNG, GIF or WebP."|t('addi', { size: package.creativeSizeLabel }) }}
+{% endif %}
+
+{{ package and package.autoApprove
+            ? "Your ad starts as soon as the image is in. Your report shows how it is doing:"|t('addi')
+            : "We review every ad before it goes live. Once it is running, your report shows how it is doing:"|t('addi') }}
+{{ reportUrl|raw }}
+
+{{ "These links are private to you."|t('addi') }}

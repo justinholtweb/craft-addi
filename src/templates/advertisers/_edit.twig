@@ -28,6 +28,23 @@
         type: 'email',
         errors: advertiser.getErrors('email'),
     }) }}
+    {{ forms.selectField({
+        label: "Email reports"|t('addi'),
+        instructions: "Sent to the address above. Weekly reports cover Monday to Sunday; monthly ones the last calendar month. Run `php craft addi/reports/send` daily from cron."|t('addi'),
+        id: 'reportFrequency',
+        name: 'reportFrequency',
+        value: advertiser.reportFrequency,
+        options: {
+            never: "Never"|t('addi'),
+            weekly: "Weekly"|t('addi'),
+            monthly: "Monthly"|t('addi'),
+        },
+        errors: advertiser.getErrors('reportFrequency'),
+    }) }}
+    {% if advertiser.lastReportedThrough %}
+        <p class="light">{{ "Last report covered up to {date}."|t('addi', { date: advertiser.lastReportedThrough }) }}</p>
+    {% endif %}
+
     {{ forms.textareaField({
         label: "Notes"|t('addi'),
         id: 'notes',
@@ -50,6 +67,10 @@
         <button type="button" class="btn" data-addi-action="addi/advertisers/rotate-key"
             data-addi-params="{{ { advertiserId: advertiser.id }|json_encode }}"
             data-addi-confirm="{{ 'Make a new link? The old one stops working.'|t('addi') }}">{{ "Rotate link"|t('addi') }}</button>
+        {% if advertiser.email %}
+            <button type="button" class="btn" data-addi-action="addi/advertisers/send-report"
+                data-addi-params="{{ { advertiserId: advertiser.id }|json_encode }}">{{ "Email the last 30 days now"|t('addi') }}</button>
+        {% endif %}
 
         <hr>
         <h2>{{ "Ads"|t('addi') }}</h2>

@@ -1,0 +1,167 @@
+{% extends "_layouts/cp" %}
+{% import "_includes/forms" as forms %}
+
+{% set title = isNew ? "New package"|t('addi') : package.title %}
+{% set selectedSubnavItem = 'packages' %}
+{% set fullPageForm = true %}
+{% set crumbs = [{ label: "Ad packages"|t('addi'), url: url('addi/packages') }] %}
+
+{% block content %}
+    {{ actionInput('addi/packages/save') }}
+    {{ redirectInput('addi/packages') }}
+    <input type="hidden" name="packageId" value="{{ package.id }}">
+
+    {{ forms.textField({
+        first: true,
+        label: "Name"|t('app'),
+        instructions: "What the buyer sees in the cart and on the order."|t('addi'),
+        id: 'title',
+        name: 'title',
+        value: package.title,
+        required: true,
+        errors: package.getErrors('title'),
+        autofocus: isNew,
+    }) }}
+
+    <div class="flex flex-nowrap">
+        {{ forms.textField({
+            label: "SKU"|t('commerce'),
+            id: 'sku',
+            name: 'sku',
+            value: package.skuAsText,
+            class: 'code',
+            required: true,
+            errors: package.getErrors('sku'),
+        }) }}
+        {{ forms.textField({
+            label: "Price"|t('commerce'),
+            instructions: currency,
+            id: 'basePrice',
+            name: 'basePrice',
+            value: package.basePrice,
+            type: 'number',
+            step: 'any',
+            size: 10,
+            required: true,
+            errors: package.getErrors('basePrice'),
+        }) }}
+    </div>
+
+    {{ forms.lightswitchField({
+        label: "Available for purchase"|t('commerce'),
+        id: 'availableForPurchase',
+        name: 'availableForPurchase',
+        on: package.availableForPurchase,
+    }) }}
+
+    <hr>
+    <h2>{{ "What the buyer gets"|t('addi') }}</h2>
+
+    {{ forms.selectField({
+        label: "Group"|t('addi'),
+        instructions: "Bought ads join this group, so they rotate wherever its placements are."|t('addi'),
+        id: 'groupUid',
+        name: 'groupUid',
+        value: package.groupUid,
+        options: groupOptions,
+        required: true,
+        errors: package.getErrors('groupUid'),
+    }) }}
+
+    <div class="flex flex-nowrap">
+        {{ forms.textField({
+            label: "Impressions"|t('addi'),
+            instructions: "Blank for no cap."|t('addi'),
+            id: 'maxImpressions',
+            name: 'maxImpressions',
+            value: package.maxImpressions,
+            type: 'number',
+            size: 10,
+            errors: package.getErrors('maxImpressions'),
+        }) }}
+        {{ forms.textField({
+            label: "Clicks"|t('addi'),
+            instructions: "Blank for no cap."|t('addi'),
+            id: 'maxClicks',
+            name: 'maxClicks',
+            value: package.maxClicks,
+            type: 'number',
+            size: 10,
+            errors: package.getErrors('maxClicks'),
+        }) }}
+        {{ forms.textField({
+            label: "Days"|t('addi'),
+            instructions: "How long it runs. Blank for open-ended."|t('addi'),
+            id: 'durationDays',
+            name: 'durationDays',
+            value: package.durationDays,
+            type: 'number',
+            size: 6,
+            errors: package.getErrors('durationDays'),
+        }) }}
+        {{ forms.textField({
+            label: "Weight"|t('addi'),
+            id: 'groupWeight',
+            name: 'groupWeight',
+            value: package.groupWeight,
+            type: 'number',
+            size: 6,
+            errors: package.getErrors('groupWeight'),
+        }) }}
+    </div>
+    <p class="light">{{ "Buying more than one multiplies the impressions and clicks; the days stay the same."|t('addi') }}</p>
+
+    <div class="flex flex-nowrap">
+        {{ forms.textField({
+            label: "Image width"|t('addi'),
+            instructions: "Blank accepts any size."|t('addi'),
+            id: 'creativeWidth',
+            name: 'creativeWidth',
+            value: package.creativeWidth,
+            type: 'number',
+            size: 6,
+            errors: package.getErrors('creativeWidth'),
+        }) }}
+        {{ forms.textField({
+            label: "Image height"|t('addi'),
+            id: 'creativeHeight',
+            name: 'creativeHeight',
+            value: package.creativeHeight,
+            type: 'number',
+            size: 6,
+            errors: package.getErrors('creativeHeight'),
+        }) }}
+    </div>
+
+    {{ forms.lightswitchField({
+        label: "Start without review"|t('addi'),
+        instructions: "Off: a bought ad waits for you to enable it once the image is in. On: it starts as soon as the buyer uploads it."|t('addi'),
+        id: 'autoApprove',
+        name: 'autoApprove',
+        on: package.autoApprove,
+    }) }}
+
+    <hr>
+    <h2>{{ "Selling it"|t('addi') }}</h2>
+    <p class="light">{{ "Add the package to the cart from any template. The ad’s link is required; the start date and name are optional."|t('addi') }}</p>
+    <pre class="code addi-embed">&lt;form method="post"&gt;
+  {{ '{{ csrfInput() }}' }}
+  {{ "{{ actionInput('commerce/cart/update-cart') }}" }}
+  &lt;input type="hidden" name="purchasableId" value="{{ package.id ?: '…' }}"&gt;
+  &lt;input type="url" name="options[addiUrl]" required&gt;
+  &lt;input type="date" name="options[addiStart]"&gt;
+  &lt;input type="text" name="options[addiName]"&gt;
+  &lt;button&gt;Add to cart&lt;/button&gt;
+&lt;/form&gt;</pre>
+{% endblock %}
+
+{% block details %}
+    {% if not isNew %}
+        <div class="meta">
+            <button type="button" class="btn small" data-addi-action="addi/packages/delete"
+                data-addi-params="{{ { id: package.id }|json_encode }}"
+                data-addi-confirm="{{ 'Delete this package? Ads already bought keep running.'|t('addi') }}"
+                data-addi-redirect="{{ url('addi/packages') }}">{{ "Delete"|t('app') }}</button>
+        </div>
+    {% endif %}
+{% endblock %}

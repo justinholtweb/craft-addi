@@ -100,6 +100,10 @@ class Renderer extends Component
             'lz' => $settings->lazyLoad && Edition::allowsLazyLoading($isPro) ? 1 : null,
             'st' => $placement?->type === Placement::TYPE_STICKY ? $placement->stickyPosition : null,
             'cl' => $placement?->type === Placement::TYPE_STICKY && $placement->closeable ? 1 : null,
+            'ov' => $placement !== null && $placement->isOverlay() && Edition::allowsOverlays($isPro) ? $this->overlayConfig($placement) : null,
+            'rf' => $placement !== null && $placement->refreshSeconds >= Placement::MIN_REFRESH_SECONDS && !$placement->isOverlay() && Edition::allowsRefresh($isPro)
+                ? [$placement->refreshSeconds, $placement->refreshMax]
+                : null,
             // The placement's own device rule (its page rules were decided above).
             'v' => $placement !== null && $placement->getTargeting()->devices !== [] ? ['dev' => $placement->getTargeting()->devices] : null,
         ], static fn($v) => $v !== null);
@@ -112,6 +116,15 @@ class Renderer extends Component
             if ($placement->type === Placement::TYPE_STICKY) {
                 $classes[] = 'addi-sticky';
                 $classes[] = 'addi-sticky--' . $placement->stickyPosition;
+            }
+
+            if ($placement->isOverlay()) {
+                $classes[] = 'addi-overlay';
+                $classes[] = match ($placement->type) {
+                    Placement::TYPE_POPUP => 'addi-popup',
+                    Placement::TYPE_LAYER => 'addi-layer addi-layer--' . $placement->layerPosition,
+                    default => 'addi-peel addi-peel--' . $placement->peelCorner,
+                };
             }
 
             if ($placement->cssClass !== '') {
@@ -143,10 +156,36 @@ class Renderer extends Component
             return '';
         }
 
-        return Html::tag('div', $inner, [
+        return Html::tag('div', $inner, array_filter([
             'class' => $classes,
             'data-addi-slot' => json_encode($config, self::JSON_FLAGS),
-        ]);
+            // An overlay stays out of sight until the runtime opens it, and without the runtime
+            // it never shows at all — which is the right failure for a popup.
+            'hidden' => isset($config['ov']) ? true : null,
+        ]));
+    }
+
+    /**
+     * What the runtime needs to open an overlay: kind, trigger, position and the per-visitor cap.
+     *
+     * @return array<string, mixed>
+     */
+    public function overlayConfig(Placement $placement): array
+    {
+        $kind = $placement->type;
+
+        return array_filter([
+            'k' => $kind,
+            // A peel's teaser is always on the page; it opens when the visitor reaches for it.
+            'tr' => $kind === Placement::TYPE_PEEL ? Placement::TRIGGER_LOAD : $placement->trigger,
+            'tv' => match ($placement->trigger) {
+                Placement::TRIGGER_DELAY => $placement->triggerDelay,
+                Placement::TRIGGER_SCROLL => $placement->triggerScroll,
+                default => null,
+            },
+            'h' => $placement->overlayHours,
+            'u' => substr((string)$placement->uid, 0, 8),
+        ], static fn($v) => $v !== null);
     }
 
     /**
@@ -181,6 +220,8 @@ class Renderer extends Component
                 ? $plugin->tokens->impression((int)$ad->id, $siteId, $placementUid)
                 : null,
             'c' => $ad->consent !== '' ? $ad->consent : null,
+            // Network types only: the runtime refreshes GAM through GPT and never refreshes AdSense.
+            'k' => $ad->isNetwork() ? $ad->type : null,
             'v' => $rules ?: null,
         ], static fn($v) => $v !== null);
     }

@@ -64,6 +64,33 @@ class AddiVariable
         return $this->markup($plugin->renderer->slot(Placement::ITEM_AD, $ad->uid, Context::fromRequest()));
     }
 
+    /**
+     * AMP (Pro): a placement as AMP markup, drawn at render. Use on AMP templates instead of
+     * `placement()`, and put `craft.addi.ampHead()` in the page's `<head>`.
+     */
+    public function ampPlacement(string $handle): Markup
+    {
+        $plugin = Plugin::getInstance();
+        $placement = $plugin->placements->getPlacementByHandle($handle);
+
+        return $this->markup($placement !== null ? $plugin->amp->placement($placement, Context::fromRequest()) : '');
+    }
+
+    /** AMP (Pro): a group as AMP markup. */
+    public function ampGroup(string $handle): Markup
+    {
+        $plugin = Plugin::getInstance();
+        $group = $plugin->groups->getGroupByHandle($handle);
+
+        return $this->markup($group !== null ? $plugin->amp->slot(Placement::ITEM_GROUP, $group->uid, Context::fromRequest()) : '');
+    }
+
+    /** AMP (Pro): the `amp-ad` and `amp-analytics` component scripts, for `<head>`. */
+    public function ampHead(): Markup
+    {
+        return $this->markup(Plugin::getInstance()->amp->headTags());
+    }
+
     public function ads(array $criteria = []): AdQuery
     {
         $query = Ad::find();

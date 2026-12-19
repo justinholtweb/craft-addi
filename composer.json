@@ -1,6 +1,6 @@
 {
     "name": "justinholtweb/craft-addi",
-    "description": "Ad management for Craft CMS 5: ads, rotating groups, automatic placements, scheduling, cache-safe impression and click tracking, ads.txt and consent gating.",
+    "description": "Ad management for Craft CMS: ads, rotating groups, automatic placements, popups and page peels, scheduling, cache-safe impression and click tracking, geo targeting, AMP, ads.txt, consent gating, and ad packages sold through Commerce.",
     "type": "craft-plugin",
     "homepage": "https://justinholt.com/plugins/craft-addi",
     "keywords": [
@@ -26,9 +26,11 @@
     ],
     "require": {
         "php": "^8.2",
-        "craftcms/cms": "^5.3.0"
+        "craftcms/cms": "^5.3.0",
+        "maxmind-db/reader": "^1.11"
     },
     "require-dev": {
+        "craftcms/commerce": "^5.3",
         "craftcms/ecs": "dev-main",
         "craftcms/phpstan": "dev-main",
         "phpstan/phpstan": "^1.12 || ^2.2"
@@ -63,6 +65,12 @@
         "documentationUrl": "https://justinholt.com/plugins/craft-addi/docs",
         "changelogUrl": "https://raw.githubusercontent.com/justinholtweb/craft-addi/main/CHANGELOG.md",
         "class": "justinholtweb\\addi\\Plugin",
-        "editions": ["lite", "pro"]
+        "editions": [
+            "lite",
+            "pro"
+        ]
+    },
+    "suggest": {
+        "craftcms/commerce": "Sell ad packages through checkout (Addi Pro)."
     }
 }

@@ -5,8 +5,8 @@ with 100,000+ installs. It handles ads, groups that rotate them, placements that
 page, scheduling, tracking, ads.txt and consent. It also covers the part every Craft ad plugin so
 far has skipped: still working once a full-page cache sits in front of the site.
 
-Package `justinholtweb/craft-addi`, handle `addi`, namespace `justinholtweb\addi`. Lite and Pro
-editions; pricing comes later. The handle was checked against the Plugin Store on 2026-12-01 and is
+Package `justinholtweb/craft-addi`, handle `addi`, namespace `justinholtweb\addi`. Lite ($59) and
+Pro ($99) editions. The handle was checked against the Plugin Store on 2026-12-01 and is
 free. `plugins.craftcms.com/addi` answers with the store's not-found shell, and Packagist has no
 `*/craft-addi` package.
 
@@ -240,12 +240,17 @@ capped. A count limit on ads or placements punishes the sites that are succeedin
 | Groups: weighted random, ordered | ✓ | ✓ |
 | Groups: slider, grid, split test (A/B with significance) | — | ✓ |
 | Placements: manual, before/after content, after paragraph N, head code, body-end code | ✓ | ✓ |
-| Placements: sticky | — | ✓ |
+| Placements: sticky, popup, slide-in layer, page peel | — | ✓ |
+| Timed refresh while in view | — | ✓ |
 | Page conditions: site, section, URI include/exclude, homepage; device | ✓ | ✓ |
 | Visitor conditions: referrer, language, day/time, frequency cap, query parameters | — | ✓ |
 | Account conditions: signed in, user groups, country (CDN header) | — | ✓ |
+| Country and region from a MaxMind database | — | ✓ |
 | Scheduling: start and end dates | ✓ | ✓ |
 | Booked campaigns: impression and click caps, advertisers | — | ✓ |
+| Emailed advertiser reports, weekly or monthly | — | ✓ |
+| Ad packages sold through Craft Commerce | — | ✓ |
+| AMP markup | — | ✓ |
 | Cache-safe client delivery, rotation and counting | ✓ | ✓ |
 | Server delivery (exact caps, account targeting) | — | ✓ |
 | Lazy loading | — | ✓ |
@@ -276,9 +281,10 @@ meant to be:
 
 - An ad or placement carrying Pro-only conditions **doesn't serve** on Lite, and the CP says why.
   Ignoring the conditions would put a members-only or one-country campaign in front of everyone.
-- AdSense/GAM ads don't serve. Sticky placements don't render.
+- AdSense/GAM ads don't serve. Sticky, popup, layer and peel placements don't render. AMP tags
+  print nothing. Packages can't be bought.
 - Slider, grid and split groups fall back to weighted random, which is harmless.
-- Server delivery falls back to client delivery.
+- Server delivery falls back to client delivery. Refresh stops. Report emails stop.
 - Caps already set keep being enforced: enforcing a limit costs nothing, and over-delivery is the
   expensive mistake.
 - Reports past 30 days are hidden, not deleted.
@@ -312,6 +318,10 @@ meant to be:
 - `injector`: response splicing.
 - `advertisers`: Pro.
 - `adsTxt`: the file.
+- `geo`: MaxMind lookup and download (Pro).
+- `amp`: AMP markup (Pro).
+- `reports`: advertiser report emails (Pro).
+- `shop`: Commerce fulfilment and buyer uploads (Pro).
 
 ## Twig
 
@@ -319,18 +329,121 @@ meant to be:
 - `craft.addi.ads()`: an AdQuery.
 - `craft.addi.runtime()`: the tags, for sites with auto-injection off.
 - `craft.addi.clickUrl(ad)`.
+- `craft.addi.ampPlacement(handle)`, `craft.addi.ampGroup(handle)`, `craft.addi.ampHead()`: AMP
+  (Pro).
 - `|addiContent`.
 - The advertiser report page is `addi/report`. A site overrides it by copying it to
-  `templates/addi/report.twig`.
+  `templates/addi/report.twig`. The buyer upload page is `addi/creative`, overridden the same way
+  at `templates/addi/creative.twig`.
 
-## Out of scope for 5.0
+## Pro additions shipped in 5.0
 
-- Geo lookup databases (the CDN header covers it without shipping MaxMind).
-- Email reports to advertisers.
-- AMP.
-- Ad refresh on a timer for network ads.
-- Page peel, popups and layers.
-- Selling ads through checkout (a Commerce purchasable is the obvious 5.x follow-up).
+These were first planned as out of scope for 5.0. They shipped in Pro, each behind its own gate in
+`models\Edition`. Each follows the rules above, and each needed a decision about where it runs.
+
+### Geo database
+
+Country and region from a MaxMind `.mmdb` file (`services\Geo`), read with `maxmind-db/reader`.
+
+- **The CDN header is still asked first.** It costs nothing and needs no file. The database is for
+  sites without one, and for regions, which no common CDN header carries.
+- **Lazy.** `Context::country()` and `region()` only open the database when a rule asks. A page
+  with no country or region rule never touches it.
+- **IPs are never stored.** The address is looked up in memory and forgotten: no log line, no
+  cache entry keyed on it, no column. Private and reserved ranges are never looked up. This keeps
+  decision 2's promise (no personal data) intact.
+- **Country and region are account rules**, so they are exact in server delivery and decided per
+  cached copy in client delivery, like the CDN header always was.
+- `addi/geo/update` downloads with the account's licence key, opens the new file before swapping
+  it in, and renames it into place, so a bad download never replaces a good file.
+
+### Emailed advertiser reports
+
+Weekly (Monday to Sunday) or monthly (calendar month), per advertiser, sent by
+`addi/reports/send` from cron (`services\Reports`).
+
+- **Idempotent by period.** `lastReportedThrough` records the last day a sent report covered, so
+  the command can run hourly and each period still goes once. A failed send isn't recorded and is
+  retried next run.
+- **Cron, not a queue job.** Reports are due on calendar boundaries, and a console command is the
+  one thing every host can schedule.
+- The email carries the advertiser's existing signed report link, so rotating the key also kills
+  the links in old emails. The on-demand "last 30 days" email doesn't move the schedule.
+
+### AMP
+
+`craft.addi.ampPlacement()`, `ampGroup()` and `ampHead()` (`services\Amp`).
+
+- **The draw happens at render**, which breaks decision 1 on purpose: AMP runs no page JS, so
+  there is no runtime to choose in the browser. A cached AMP copy shows one draw to everyone until
+  it refreshes. Network units still rotate inside the network.
+- **Ads with visitor rules are left out**, because nothing on the page can check them. Showing
+  them to everyone would be failing open, so this follows the downgrade rule.
+- Rich-content and code ads have no AMP form and are skipped. Image, AdSense and GAM map to
+  `amp-img` and `amp-ad`.
+- **Consent is AMP's own**: `data-block-on-consent`, waiting for the page's `<amp-consent>`.
+- **Counting keeps decision 2**: `amp-analytics` sends the same signed impression token to the
+  same endpoint, on the same visibility rule (50% for 1 s).
+- The injector skips any document whose `<html>` carries `amp` or `⚡`, because the runtime would
+  make it invalid.
+
+### Timed refresh
+
+A placement's `refreshSeconds` (30 to 3600) and `refreshMax`, run by the runtime
+(`startRefresh`, `refreshSlot`).
+
+- **Decided in the browser**, because "in view" and "tab visible" are per visitor. A slot only
+  refreshes while at least half of it is in view and the tab is showing.
+- **Never AdSense.** Google's policies forbid refreshing AdSense units, so a slot showing one stops
+  refreshing, and AdSense candidates are dropped from later draws.
+- **GAM refreshes through GPT's `refresh()`**, which is how Ad Manager expects it, and counts again.
+- **No phantom impressions.** Drawing the same house ad again changes nothing and counts nothing.
+- 30 seconds is Google's floor and Addi's. Slider groups have their own timer and overlays are
+  one-shot, so neither refreshes.
+- On Lite the setting is dropped and the slot shows one draw: harmless, so it degrades rather than
+  failing closed.
+
+### Popups, slide-in layers and page peels
+
+Placement types `popup`, `layer` and `peel`, spliced before `</body>` like sticky (runtime
+`armOverlay`).
+
+- **Nothing is chosen or counted until it opens.** The slot is rendered `hidden` with its
+  candidates inert, and the runtime fills it only when the trigger fires (load, delay, scroll
+  depth, exit intent; a peel's corner is its own trigger). Without the runtime it never shows,
+  which is the right failure for a popup.
+- **The per-visitor cap lives in the browser** (`overlayHours`, one localStorage timestamp per
+  placement), for the same reason as the frequency cap: it's per visitor, and cookies are out.
+- **Exit intent on touch** is a quick scroll back up after reading more than a screen down, since
+  there's no pointer to leave the window.
+- Esc, a close button and a backdrop click close it. Focus goes to the popup's close button and
+  back afterwards.
+- On Lite they **fail closed**: an overlay is the most intrusive thing Addi can show, so it stops
+  rather than turning into something else.
+
+### Selling ads through Craft Commerce
+
+`commerce\AdPackage` (a purchasable), `services\Shop`, `PackagesController` (Ads → Packages) and
+`CreativeController` (the buyer's upload page).
+
+- **Commerce owns money, Addi owns fulfilment.** Price, tax, discounts and orders are Commerce's.
+  `afterOrderComplete` books the ad.
+- **Image ads only.** Code is an administrator's privilege (decision 4), and checkout is the last
+  place to hand it out. The buyer's link is validated with `Ad::isSafeUrl()` as a line item rule,
+  before it reaches the cart.
+- **Disabled until approved.** A bought ad is born disabled and `awaitingCreative`. An admin
+  enabling it is the approval, unless the package `autoApprove`s. A booking with no start date
+  starts at approval, so the buyer's days aren't spent waiting for a review.
+- **Idempotent per line item.** `addi_ads.lineItemId` is checked first, so a replayed
+  order-complete never books twice.
+- **Quantity multiplies the caps, not the days.** Two packages is twice the inventory in the same
+  window, which is what a buyer of "more" expects.
+- **The upload link is the credential**, like the report link: a `creative`-kind token
+  (`Tokens::KIND_CREATIVE`) over the ad ID and the advertiser's report key. Rotating the key kills
+  it. It accepts an image for that one ad, only until approval. The file is checked by its bytes,
+  stored under Addi's own name, and a replacement deletes only an image Addi stored for that ad.
+- Packages are only available for purchase while Pro is active (`AdPackage::getIsAvailable()`).
+  No Commerce class is named unless Commerce is installed and enabled.
 
 ## Testing
 
@@ -339,3 +452,5 @@ meant to be:
   defaults, the edition boundary and downgrade.
 - `tests/integration/screens.php`: every CP screen and the front-end endpoints over HTTP, on both
   editions, including injection into a real page.
+- `tests/integration/pro.php`: the Pro additions: geo parsing and region rules, overlays and
+  refresh, AMP markup and injector skipping, report periods, and Commerce fulfilment and uploads.

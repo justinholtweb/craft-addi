@@ -56,6 +56,12 @@ class Injector extends Component
             return;
         }
 
+        // An AMP page may not carry Addi's runtime (or any script of its own); it prints AMP
+        // markup through craft.addi.ampPlacement() instead.
+        if (Amp::isAmpDocument($html)) {
+            return;
+        }
+
         $context = Context::fromRequest();
 
         if ($plugin->matcher->isExcluded($context->uri)) {
@@ -125,7 +131,7 @@ class Injector extends Component
                 continue;
             }
 
-            if ($placement->type === Placement::TYPE_STICKY) {
+            if ($placement->isBodyEnd()) {
                 $html = HtmlSplicer::beforeBodyEnd($html, $markup) ?? $html;
                 continue;
             }

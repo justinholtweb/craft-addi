@@ -93,7 +93,7 @@ class Matcher extends Component
 
         $isPro = Plugin::getInstance()->isPro();
 
-        if (!$isPro && ($placement->type === Placement::TYPE_STICKY || $placement->getTargeting()->usesProConditions())) {
+        if (!$isPro && $placement->usesPro()) {
             return false;
         }
 
@@ -136,7 +136,7 @@ class Matcher extends Component
     }
 
     /**
-     * Signed in, user groups and country (Pro).
+     * Signed in, user groups, country and region (Pro).
      *
      * Exact in server delivery. In client delivery this runs at render, so on a fully cached site
      * it is decided per cached copy — the docs say so and recommend server delivery for it.
@@ -147,7 +147,11 @@ class Matcher extends Component
             return true;
         }
 
-        if ($targeting->countries !== [] && ($context->country === null || !in_array($context->country, $targeting->countries, true))) {
+        if ($targeting->countries !== [] && !in_array($context->country(), $targeting->countries, true)) {
+            return false;
+        }
+
+        if ($targeting->regions !== [] && !in_array($context->region(), $targeting->regions, true)) {
             return false;
         }
 

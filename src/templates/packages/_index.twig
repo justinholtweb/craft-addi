@@ -1,0 +1,9 @@
+{% extends "_layouts/elementindex" %}
+
+{% set title = "Ad packages"|t('addi') %}
+{% set elementType = 'justinholtweb\\addi\\commerce\\AdPackage' %}
+{% set selectedSubnavItem = 'packages' %}
+
+{% block actionButton %}
+    <a href="{{ url('addi/packages/new') }}" class="btn submit add icon">{{ "New package"|t('addi') }}</a>
+{% endblock %}

@@ -83,6 +83,7 @@ class AdvertisersController extends Controller
         $advertiser->name = trim((string)$this->request->getBodyParam('name', $advertiser->name));
         $advertiser->email = trim((string)$this->request->getBodyParam('email', $advertiser->email));
         $advertiser->notes = (string)$this->request->getBodyParam('notes', $advertiser->notes);
+        $advertiser->reportFrequency = (string)$this->request->getBodyParam('reportFrequency', $advertiser->reportFrequency);
 
         if (!$plugin->advertisers->saveAdvertiser($advertiser)) {
             return $this->asModelFailure($advertiser, Craft::t('addi', 'Couldn’t save the advertiser.'), 'advertiser');
@@ -106,6 +107,30 @@ class AdvertisersController extends Controller
         return $this->asSuccess(Craft::t('addi', 'The old report link no longer works.'), [
             'reportUrl' => $plugin->advertisers->reportUrl($advertiser),
         ], 'addi/advertisers/' . $advertiser->id);
+    }
+
+    /** Emails the last 30 days now, without moving the scheduled period on. */
+    public function actionSendReport(): Response
+    {
+        $this->requirePostRequest();
+        $plugin = Plugin::getInstance();
+        $advertiser = $plugin->advertisers->getAdvertiserById((int)$this->request->getRequiredBodyParam('advertiserId'));
+
+        if ($advertiser === null) {
+            throw new NotFoundHttpException('Advertiser not found');
+        }
+
+        if ($advertiser->email === '') {
+            return $this->asFailure(Craft::t('addi', 'Add an email address first.'));
+        }
+
+        [$from, $to] = $plugin->stats->range(null, null);
+
+        if (!$plugin->reports->send($advertiser, $from, $to, false)) {
+            return $this->asFailure(Craft::t('addi', 'The report could not be sent. Check the email settings and the logs.'));
+        }
+
+        return $this->asSuccess(Craft::t('addi', 'Report sent to {email}.', ['email' => $advertiser->email]));
     }
 
     public function actionDelete(): Response

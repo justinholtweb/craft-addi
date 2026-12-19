@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="{{ craft.app.language }}">
+<head><meta charset="utf-8"><title>{{ "Upload the artwork for your ad"|t('addi') }}</title></head>
+<body style="margin:0;padding:24px;background:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1c2833;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:8px;">
+    <tr><td style="padding:24px;font-size:15px;line-height:1.5;">
+        <p style="margin:0 0 4px;font-size:13px;color:#607080;">{{ siteName }}</p>
+        <h1 style="margin:0 0 12px;font-size:20px;">{{ "Thanks for booking {package}"|t('addi', { package: package.title }) }}</h1>
+        <p>{{ "Your ad is booked. To get it running, upload its image:"|t('addi') }}</p>
+        {% if package.creativeSizeLabel %}<p>{{ "Size: exactly {size} pixels. JPEG, PNG, GIF or WebP."|t('addi', { size: package.creativeSizeLabel }) }}</p>{% endif %}
+        <p><a href="{{ uploadUrl }}" style="display:inline-block;padding:10px 16px;background:#218C7E;color:#ffffff;text-decoration:none;border-radius:6px;">{{ "Upload your image"|t('addi') }}</a></p>
+        <p>{{ package and package.autoApprove
+            ? "Your ad starts as soon as the image is in. Your report shows how it is doing:"|t('addi')
+            : "We review every ad before it goes live. Once it is running, your report shows how it is doing:"|t('addi') }} <a href="{{ reportUrl }}">{{ "your report"|t('addi') }}</a></p>
+        <p style="font-size:12px;color:#8a96a3;">{{ "These links are private to you."|t('addi') }}</p>
+    </td></tr>
+</table>
+</body>
+</html>

@@ -23,6 +23,9 @@ class Context
 {
     private bool $userResolved = false;
     private ?User $user = null;
+    private bool $geoResolved = false;
+    private ?string $geoCountry = null;
+    private ?string $geoRegion = null;
 
     public function __construct(
         public readonly int $siteId,
@@ -36,6 +39,10 @@ class Context
         public readonly ?string $country = null,
         ?User $user = null,
         bool $userKnown = false,
+        /** ISO 3166-2 (`US-CA`), when something already knows it. */
+        public readonly ?string $region = null,
+        /** The visitor's address, for the geo database (Pro). Never stored. */
+        public readonly ?string $ip = null,
     ) {
         if ($userKnown) {
             $this->user = $user;
@@ -63,6 +70,7 @@ class Context
                 $request->getQueryParams(),
             ) : [],
             country: preg_match('/^[A-Z]{2}$/', $country) ? $country : null,
+            ip: $web ? $request->getUserIP() : null,
         );
     }
 
@@ -74,6 +82,38 @@ class Context
     public function sectionUid(): ?string
     {
         return $this->element instanceof Entry ? $this->element->getSection()?->uid : null;
+    }
+
+    /**
+     * The visitor's country: the CDN header when there is one, else the geo database (Pro).
+     * Looked up on first use only, so a page with no country rule never touches the database.
+     */
+    public function country(): ?string
+    {
+        return $this->country ?? $this->geo()[0];
+    }
+
+    /** The visitor's region as ISO 3166-2 (`US-CA`), from the geo database (Pro). */
+    public function region(): ?string
+    {
+        return $this->region ?? $this->geo()[1];
+    }
+
+    /** @return array{0: ?string, 1: ?string} */
+    private function geo(): array
+    {
+        if (!$this->geoResolved) {
+            $this->geoResolved = true;
+            $plugin = Plugin::getInstance();
+
+            if ($this->ip !== null && $plugin->isPro()) {
+                $found = $plugin->geo->lookup($this->ip);
+                $this->geoCountry = $found['country'] ?? null;
+                $this->geoRegion = $found['region'] ?? null;
+            }
+        }
+
+        return [$this->geoCountry, $this->geoRegion];
     }
 
     /**

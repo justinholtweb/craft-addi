@@ -2,7 +2,7 @@
 title: Delivery and tracking
 slug: delivery-and-tracking
 order: 40
-summary: How Addi rotates and counts correctly behind Blitz, Varnish or a CDN, what a slot looks like, impressions, the click redirect, the ledger, and what is never stored.
+summary: How Addi rotates and counts correctly behind Blitz, Varnish or a CDN, what a slot looks like, impressions (including refresh, overlays and AMP), the click redirect, the ledger, and what is never stored.
 ---
 
 ## The problem
@@ -67,6 +67,29 @@ The following are not counted:
 - disabled, pending, expired and exhausted ads,
 - the same ad in the same slot reported again by the same visitor inside the dedupe window,
 - anything over the per-address rate limit, which is charged per impression.
+
+### Refreshed slots (Pro)
+
+A slot with refresh on draws again every *N* seconds while it is at least half in view and the
+tab is showing. Each ad the refresh brings on screen is reported on the same rule as the first
+one: in view for a second, or on render. When the draw lands on the ad already showing, nothing is
+reported. Ad Manager units refreshed through GPT are reported again, because GPT has requested a
+new ad. The minimum interval is 30 seconds, so the impression dedupe window (10 seconds by default)
+never swallows a refresh.
+
+### Popups, layers and peels (Pro)
+
+These choose nothing and report nothing until they open. A visitor who never scrolls far enough,
+or never moves to leave, costs no impression. See [Popups, layers and peels](popups-and-layers).
+
+### AMP (Pro)
+
+AMP pages run no page script, so the runtime isn't there to count. Each ad printed by
+`craft.addi.ampPlacement()` carries an `amp-analytics` block that requests the same
+`/actions/addi/signal/seen` endpoint with the same signed token, on the same rule: half in view
+for a second (`visiblePercentageMin: 50`, `continuousTimeMin: 1000`), or as soon as it's visible
+when the trigger is "as soon as it's drawn". Robots, admins, dedupe and the rate limit apply as
+usual. Clicks on AMP image ads go through the same signed redirect. See [AMP](amp).
 
 ## Clicks
 

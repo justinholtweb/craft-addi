@@ -105,13 +105,13 @@ class PlacementsController extends Controller
 
         $previousType = $uid ? $placement->type : null;
 
-        foreach (['name', 'handle', 'type', 'itemType', 'fallbackType', 'selector', 'stickyPosition', 'cssClass'] as $key) {
+        foreach (['name', 'handle', 'type', 'itemType', 'fallbackType', 'selector', 'stickyPosition', 'cssClass', 'trigger', 'layerPosition', 'peelCorner'] as $key) {
             if (($value = $request->getBodyParam($key)) !== null) {
                 $placement->$key = trim((string)$value);
             }
         }
 
-        foreach (['paragraph', 'minParagraphs'] as $key) {
+        foreach (['paragraph', 'minParagraphs', 'triggerDelay', 'triggerScroll', 'overlayHours', 'refreshSeconds', 'refreshMax'] as $key) {
             if (is_numeric($value = $request->getBodyParam($key))) {
                 $placement->$key = (int)$value;
             }
@@ -139,8 +139,10 @@ class PlacementsController extends Controller
             $placement->setTargeting(Targeting::fromArray($merged));
         }
 
-        if (!$plugin->isPro() && $placement->type === Placement::TYPE_STICKY && $previousType !== Placement::TYPE_STICKY) {
-            $placement->addError('type', Craft::t('addi', 'Sticky placements need Addi Pro.'));
+        $proType = $placement->type === Placement::TYPE_STICKY || $placement->isOverlay();
+
+        if (!$plugin->isPro() && $proType && $previousType !== $placement->type) {
+            $placement->addError('type', Craft::t('addi', 'This kind of placement needs Addi Pro.'));
 
             return $this->asModelFailure($placement, Craft::t('addi', 'Couldn’t save the placement.'), 'placement');
         }

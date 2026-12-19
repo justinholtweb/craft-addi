@@ -139,6 +139,12 @@ if ($isPro) {
     $screens[] = ['addi/advertisers', $prefix . ' Advertiser'];
     $screens[] = ['addi/advertisers/new', 'Email'];
     $screens[] = ['addi/advertisers/' . $advertiser->id, 'Report link'];
+    $screens[] = ['addi/advertisers/' . $advertiser->id, 'Email reports'];
+    $screens[] = ['addi/placements/new', 'Show a new ad every'];
+    $screens[] = ['addi/placements/new', 'When the visitor is about to leave'];
+    $screens[] = ['settings/plugins/addi', 'Geo database'];
+    $screens[] = ['addi/packages', 'New package'];
+    $screens[] = ['addi/packages/new', 'What the buyer gets'];
 }
 
 foreach ($screens as [$path, $marker]) {
@@ -180,7 +186,9 @@ if (!$isPro) {
         [$a] = fetch($client, 'admin/addi/advertisers');
         [$b] = fetch($client, 'admin/addi/reports/groups/' . $groupUid);
 
-        return $a === 403 && $b === 403 ?: "advertisers $a, split $b";
+        [$c] = fetch($client, 'admin/addi/packages');
+
+        return $a === 403 && $b === 403 && $c === 403 ?: "advertisers $a, split $b, packages $c";
     });
 }
 
@@ -254,6 +262,25 @@ if ($isPro && $advertiser !== null) {
             ?: "HTTP $code, robots “{$response->getHeaderLine('X-Robots-Tag')}”, " . substr(strip_tags($body), 0, 200);
     });
 }
+
+check('a creative upload link that is not signed is a 404', function() {
+    [$code] = fetch(client(false), 'actions/addi/creative/upload?addiToken=nope');
+
+    return $code === 404 ?: "HTTP $code";
+});
+
+check('the packages element index loads', function() use ($client, $csrf, $isPro) {
+    if (!$isPro) {
+        return true;
+    }
+
+    $response = $client->post('admin/actions/element-indexes/get-elements', [
+        'headers' => ['Accept' => 'application/json', 'X-CSRF-Token' => $csrf],
+        'json' => ['elementType' => justinholtweb\addi\commerce\AdPackage::class, 'source' => '*', 'context' => 'index', 'viewState' => ['static' => false]],
+    ]);
+
+    return $response->getStatusCode() === 200 ?: 'HTTP ' . $response->getStatusCode() . ' ' . substr((string)$response->getBody(), 0, 300);
+});
 
 // Clean up ---------------------------------------------------------------------------
 section('Clean up');
